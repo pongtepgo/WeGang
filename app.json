@@ -1,13 +1,19 @@
 {
   "expo": {
     "name": "WeGang",
-    "slug": "WeGang",
+    "slug": "wegang",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.pongtepgo.wegang",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "location"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -16,10 +22,50 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.pongtepgo.wegang",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "CAMERA",
+        "RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-localization",
+      "expo-video",
+      "expo-image",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "WeGang uses your location (including in the background) to record your trip route. / WeGang ใช้ตำแหน่งของคุณ (รวมถึงขณะอยู่เบื้องหลัง) เพื่อบันทึกเส้นทางการเดินทาง",
+          "locationWhenInUsePermission": "WeGang uses your location to show it on the map and tag places. / WeGang ใช้ตำแหน่งของคุณเพื่อแสดงบนแผนที่และระบุพิกัดสถานที่",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "WeGang needs access to your photos and videos to attach them to a trip. / WeGang ต้องเข้าถึงรูปและวิดีโอเพื่อแนบกับทริป",
+          "cameraPermission": "WeGang needs the camera to take trip photos and videos. / WeGang ต้องใช้กล้องเพื่อถ่ายรูปและวิดีโอระหว่างทริป",
+          "microphonePermission": "WeGang needs the microphone to record video sound. / WeGang ต้องใช้ไมโครโฟนเพื่ออัดเสียงในวิดีโอ"
+        }
+      ]
+    ],
+    "scheme": "wegang",
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }
