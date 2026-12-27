@@ -14,9 +14,27 @@ export type Trip = SyncFields & {
   note: string;
   created_at: number;
   updated_at: number;
+  /** Owner's user id when the trip belongs to someone else; null when I own it. */
+  owner_id: string | null;
+  /** 1 = I lost access to this shared trip; the local copy is kept but not synced. */
+  access_lost: number;
+  /** Server time up to which other members' route points were pulled. */
+  pulled_at: string | null;
 };
 
-export type TrackPoint = {
+/** Who added a row: null = me, otherwise the member's user id (32 hex characters). */
+export type Authored = { author_id: string | null };
+
+export type TripMember = {
+  trip_id: number;
+  user_id: string;
+  role: 'owner' | 'member';
+  joined_at: number;
+  display_name: string;
+  avatar_url: string | null;
+};
+
+export type TrackPoint = Authored & {
   id: number;
   trip_id: number;
   session: number;
@@ -30,7 +48,7 @@ export type TrackPoint = {
   synced: number;
 };
 
-export type Poi = SyncFields & {
+export type Poi = SyncFields & Authored & {
   id: number;
   trip_id: number;
   title: string;
@@ -42,7 +60,7 @@ export type Poi = SyncFields & {
 
 export type MediaKind = 'photo' | 'video';
 
-export type Media = SyncFields & {
+export type Media = SyncFields & Authored & {
   id: number;
   trip_id: number;
   kind: MediaKind;

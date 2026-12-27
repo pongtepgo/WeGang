@@ -4,6 +4,22 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Media } from '@/db/types';
 import { STORAGE_BUCKET } from '@/lib/supabase';
 import { ensureSyncOwner } from './engine';
+import {
+  authorOf,
+  errorMessage,
+  fetchAll,
+  fetchMembers,
+  insertMedia,
+  insertPois,
+  insertPoints,
+  isNetworkError,
+  loadProfiles,
+  ms,
+  normalizeUuid,
+  writeMembers,
+  type MemberData,
+  type Row,
+} from './ingest';
 
 export type RestoreSummary = {
   trips: number;
@@ -14,45 +30,11 @@ export type RestoreSummary = {
   errors: string[];
 };
 
-// Supabase returns at most 1000 rows per request, so everything is read in pages.
-const PAGE = 1000;
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Row = Record<string, any>;
-
-/** Server uuids come back dashed; local uuids are 32 hex characters. */
-const normalizeUuid = (id: string) => id.replace(/-/g, '').toLowerCase();
-
-function errorMessage(e: unknown): string {
-  if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
-  return String(e);
-}
-
-function isNetworkError(e: unknown): boolean {
-  return /network request failed|failed to fetch|network error|timed out/i.test(errorMessage(e));
-}
-
-async function fetchAll(
-  page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: unknown }>
-): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-    rows.push(...data);
-    if (data.length < PAGE) break;
-  }
-  return rows;
-}
-
-const ms = (iso: string) => Date.parse(iso);
-
 /**
- * Brings back trips that are backed up on the server but missing on this device
- * (for example after reinstalling the app). Existing local trips are never touched.
- * Safe to run repeatedly: each trip is inserted in one transaction, and missing media files
- * are downloaded in a separate pass that can resume.
+ * Brings back trips that are on the server but missing on this device (for example after
+ * reinstalling the app), including trips other people share with me. Existing local trips are
+ * never touched. Safe to run repeatedly: each trip is inserted in one transaction, and missing
+ * media files are downloaded in a separate pass that can resume.
  */
 export async function restoreFromCloud(
   db: SQLiteDatabase,
@@ -68,22 +50,14 @@ export async function restoreFromCloud(
     const serverTrips = await fetchAll((from, to) =>
       client.from('trips').select('*').order('created_at', { ascending: true }).order('id').range(from, to)
     );
+    const memberData = await fetchMembers(client, serverTrips.map((t) => t.id as string));
 
-    const localUuids = new Set(
-      (await db.getAllAsync<{ uuid: string }>('SELECT uuid FROM trips')).map((r) => r.uuid)
-    );
-    // Trips the user deleted on this device whose server delete is still pending must not come back.
-    const pendingTripDeletes = new Set(
-      (await db.getAllAsync<{ uuid: string }>("SELECT uuid FROM pending_deletes WHERE kind = 'trip'")).map((r) => r.uuid)
-    );
-
-    for (const trip of serverTrips) {
-      const uuid = normalizeUuid(trip.id);
-      if (localUuids.has(uuid) || pendingTripDeletes.has(uuid)) continue;
+    const missing = await tripsMissingLocally(db, serverTrips);
+    for (const trip of missing) {
       try {
-        await restoreTrip(db, client, trip, uuid, summary);
+        await restoreTrip(db, client, trip, summary, userId, memberData);
       } catch (e) {
-        summary.errors.push(`${trip.name ?? uuid}: ${errorMessage(e)}`);
+        summary.errors.push(`${trip.name ?? trip.id}: ${errorMessage(e)}`);
         if (isNetworkError(e)) throw e;
       }
     }
@@ -94,14 +68,35 @@ export async function restoreFromCloud(
 
   try {
     onStep?.('restore-files');
-    await downloadMissingFiles(db, client, summary);
+    summary.files += await downloadMissingFiles(db, client, summary.errors);
   } catch (e) {
     summary.errors.push(`files: ${errorMessage(e)}`);
   }
   return summary;
 }
 
-async function restoreTrip(db: SQLiteDatabase, client: SupabaseClient, trip: Row, uuid: string, summary: RestoreSummary) {
+/** Server trips that have no local copy and that I have not deleted/left on this device. */
+export async function tripsMissingLocally(db: SQLiteDatabase, serverTrips: Row[]): Promise<Row[]> {
+  const localUuids = new Set((await db.getAllAsync<{ uuid: string }>('SELECT uuid FROM trips')).map((r) => r.uuid));
+  // Trips deleted (or left) on this device whose server-side action is still pending must not come back.
+  const pending = new Set(
+    (await db.getAllAsync<{ uuid: string }>("SELECT uuid FROM pending_deletes WHERE kind IN ('trip', 'leave')")).map((r) => r.uuid)
+  );
+  return serverTrips.filter((t) => {
+    const uuid = normalizeUuid(t.id);
+    return !localUuids.has(uuid) && !pending.has(uuid);
+  });
+}
+
+/** Downloads one server trip into the local database in a single transaction. */
+export async function restoreTrip(
+  db: SQLiteDatabase,
+  client: SupabaseClient,
+  trip: Row,
+  summary: Pick<RestoreSummary, 'trips' | 'pois' | 'media' | 'points'>,
+  me: string,
+  memberData: MemberData
+) {
   // Read everything first so the local write transaction stays short.
   const [pois, media, points] = await Promise.all([
     fetchAll((from, to) =>
@@ -113,71 +108,37 @@ async function restoreTrip(db: SQLiteDatabase, client: SupabaseClient, trip: Row
     fetchAll((from, to) =>
       client
         .from('track_points')
-        .select('session,ts,lat,lng,alt,accuracy,speed')
+        .select('user_id,created_at,session,ts,lat,lng,alt,accuracy,speed')
         .eq('trip_id', trip.id)
+        .order('user_id')
         .order('session')
         .order('ts')
         .range(from, to)
     ),
   ]);
 
+  const authors = [...pois, ...media, ...points].map((r) => authorOf(r.user_id, me)).filter((a): a is string => a !== null);
+  await loadProfiles(client, authors, memberData.profiles);
+  const ownerLocal = authorOf(trip.user_id, me);
+  const othersPoints = points.filter((p) => authorOf(p.user_id, me) !== null);
+  const watermark = othersPoints.reduce<string | null>((max, p) => (max === null || p.created_at > max ? p.created_at : max), null);
+
   await db.withTransactionAsync(async () => {
-    const created = ms(trip.created_at);
-    const tripResult = await db.runAsync(
-      'INSERT INTO trips (uuid, name, note, created_at, updated_at, dirty, on_server) VALUES (?, ?, ?, ?, ?, 0, 1)',
-      uuid,
+    const result = await db.runAsync(
+      'INSERT INTO trips (uuid, name, note, created_at, updated_at, dirty, on_server, owner_id, pulled_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)',
+      normalizeUuid(trip.id),
       trip.name,
       trip.note ?? '',
-      created,
-      ms(trip.updated_at ?? trip.created_at)
+      ms(trip.created_at),
+      ms(trip.updated_at ?? trip.created_at),
+      ownerLocal,
+      watermark
     );
-    const localTripId = tripResult.lastInsertRowId;
-
-    for (const p of pois) {
-      await db.runAsync(
-        'INSERT INTO pois (uuid, trip_id, title, note, lat, lng, created_at, dirty, on_server) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1)',
-        normalizeUuid(p.id),
-        localTripId,
-        p.title,
-        p.note ?? '',
-        p.lat,
-        p.lng,
-        ms(p.created_at)
-      );
-    }
-
-    for (const m of media) {
-      const mediaUuid = normalizeUuid(m.id);
-      const remotePath: string | null = m.storage_path ?? null;
-      const ext = remotePath && remotePath.includes('.') ? remotePath.slice(remotePath.lastIndexOf('.')) : m.kind === 'photo' ? '.jpg' : '.mp4';
-      await db.runAsync(
-        `INSERT INTO media (uuid, trip_id, kind, path, lat, lng, taken_at, caption, duration_ms, remote_path, dirty, on_server)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1)`,
-        mediaUuid,
-        localTripId,
-        m.kind,
-        `media/${localTripId}/${mediaUuid}${ext}`,
-        m.lat,
-        m.lng,
-        ms(m.taken_at),
-        m.caption ?? '',
-        m.duration_ms,
-        remotePath
-      );
-    }
-
-    if (points.length > 0) {
-      const insert = await db.prepareAsync(
-        'INSERT INTO track_points (trip_id, session, lat, lng, alt, accuracy, speed, ts, synced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)'
-      );
-      try {
-        for (const p of points) {
-          await insert.executeAsync([localTripId, p.session, p.lat, p.lng, p.alt, p.accuracy, p.speed, ms(p.ts)]);
-        }
-      } finally {
-        await insert.finalizeAsync();
-      }
-    }
+    const localTripId = result.lastInsertRowId;
+    await insertPois(db, localTripId, pois, me);
+    await insertMedia(db, localTripId, media, me);
+    await insertPoints(db, localTripId, points, me);
+    await writeMembers(db, localTripId, trip.id, memberData, authors);
   });
 
   summary.trips++;
@@ -186,8 +147,13 @@ async function restoreTrip(db: SQLiteDatabase, client: SupabaseClient, trip: Row
   summary.points += points.length;
 }
 
-async function downloadMissingFiles(db: SQLiteDatabase, client: SupabaseClient, summary: RestoreSummary) {
-  const rows = await db.getAllAsync<Media>('SELECT * FROM media WHERE remote_path IS NOT NULL');
+/** Downloads media files that exist on the server but not on this device. Returns how many were fetched. */
+export async function downloadMissingFiles(db: SQLiteDatabase, client: SupabaseClient, errors: string[]): Promise<number> {
+  const rows = await db.getAllAsync<Media>(
+    `SELECT m.* FROM media m JOIN trips t ON t.id = m.trip_id
+     WHERE m.remote_path IS NOT NULL AND t.access_lost = 0`
+  );
+  let downloaded = 0;
   for (const m of rows) {
     const file = new File(Paths.document, m.path);
     if (file.exists || !m.remote_path) continue;
@@ -196,10 +162,11 @@ async function downloadMissingFiles(db: SQLiteDatabase, client: SupabaseClient, 
       const { data, error } = await client.storage.from(STORAGE_BUCKET).createSignedUrl(m.remote_path, 600);
       if (error || !data) throw error ?? new Error('No download URL');
       await File.downloadFileAsync(data.signedUrl, file, { idempotent: true });
-      summary.files++;
+      downloaded++;
     } catch (e) {
-      summary.errors.push(`${m.path}: ${errorMessage(e)}`);
+      errors.push(`${m.path}: ${errorMessage(e)}`);
       if (isNetworkError(e)) throw e;
     }
   }
+  return downloaded;
 }

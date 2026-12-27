@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 export const DB_NAME = 'wegang.db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export const MIGRATION_V1_SQL = `
   CREATE TABLE IF NOT EXISTS kv (
@@ -88,6 +88,45 @@ export const MIGRATION_V2_SQL = `
   );
 `;
 
+/**
+ * v3: group trips.
+ *  - trips.owner_id: user id of the trip owner when someone else owns it (NULL = I own it)
+ *  - trips.access_lost: 1 = I was removed from a shared trip; the local copy is kept but no longer synced
+ *  - trips.pulled_at: server time up to which other members' route points were pulled
+ *  - author_id on pois / media / track_points: user id of the member who added the row (NULL = me)
+ *  - trip_members_local: cached member list with display names, used for colours and attribution
+ *  - pending_deletes.kind 'leave': leave a shared trip owned by someone else (server-side leave_trip)
+ * User ids are stored as 32 hex characters (dashes removed), like uuid.
+ */
+export const MIGRATION_V3_SQL = `
+  ALTER TABLE trips ADD COLUMN owner_id TEXT;
+  ALTER TABLE trips ADD COLUMN access_lost INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE trips ADD COLUMN pulled_at TEXT;
+  ALTER TABLE pois ADD COLUMN author_id TEXT;
+  ALTER TABLE media ADD COLUMN author_id TEXT;
+  ALTER TABLE track_points ADD COLUMN author_id TEXT;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_points_author
+    ON track_points(trip_id, author_id, session, ts) WHERE author_id IS NOT NULL;
+  ALTER TABLE pending_deletes RENAME TO pending_deletes_v2;
+  CREATE TABLE pending_deletes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('trip', 'poi', 'media', 'leave')),
+    uuid TEXT NOT NULL,
+    remote_path TEXT
+  );
+  INSERT INTO pending_deletes (id, kind, uuid, remote_path) SELECT id, kind, uuid, remote_path FROM pending_deletes_v2;
+  DROP TABLE pending_deletes_v2;
+  CREATE TABLE IF NOT EXISTS trip_members_local (
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    joined_at INTEGER NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    avatar_url TEXT,
+    PRIMARY KEY (trip_id, user_id)
+  );
+`;
+
 /** Runs once per app start on the provider's connection. Creates/migrates tables. */
 export async function migrateDb(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
@@ -98,6 +137,7 @@ export async function migrateDb(db: SQLiteDatabase) {
   await db.withExclusiveTransactionAsync(async (txn) => {
     if (current < 1) await txn.execAsync(MIGRATION_V1_SQL);
     if (current < 2) await txn.execAsync(MIGRATION_V2_SQL);
+    if (current < 3) await txn.execAsync(MIGRATION_V3_SQL);
     await txn.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
   });
 }

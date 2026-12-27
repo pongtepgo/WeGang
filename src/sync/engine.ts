@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { File, Paths } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Media, Poi, TrackPoint, Trip } from '@/db/types';
+import { deleteMediaFile, deleteTripMediaFolder } from '@/lib/media-files';
 import { MAX_UPLOAD_BYTES, STORAGE_BUCKET } from '@/lib/supabase';
 
 export type SyncSummary = {
@@ -63,20 +64,39 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 const placeholders = (n: number) => Array(n).fill('?').join(',');
 
+/** Trips whose server copy I can write to. */
+const SYNCABLE_TRIPS = 'SELECT id FROM trips WHERE on_server = 1 AND access_lost = 0';
+
 /**
  * Backups are tied to one account. If the signed-in account differs from the one this device last
- * synced with, mark everything as not yet uploaded so it goes to the new account.
+ * synced with, my own data is re-identified (fresh uuids) and marked as not yet uploaded, so it goes
+ * to the new account as a new copy. Fresh uuids matter: the old account's rows still exist on the
+ * server under the old uuids and would reject writes from another user. Data pulled from other
+ * members belongs to the previous account's view and is dropped (it is pulled again if the new
+ * account is a member too).
  */
 export async function ensureSyncOwner(db: SQLiteDatabase, userId: string) {
   const row = await db.getFirstAsync<{ value: string | null }>("SELECT value FROM kv WHERE key = 'sync.userId'");
   const previous = row?.value ?? null;
   if (previous === userId) return;
+
+  if (previous !== null) {
+    const foreignMedia = await db.getAllAsync<{ path: string }>('SELECT path FROM media WHERE author_id IS NOT NULL');
+    const foreignTrips = await db.getAllAsync<{ id: number }>('SELECT id FROM trips WHERE owner_id IS NOT NULL');
+    foreignMedia.forEach((m) => deleteMediaFile(m.path));
+    foreignTrips.forEach((t) => deleteTripMediaFolder(t.id));
+  }
   await db.withTransactionAsync(async () => {
     if (previous !== null) {
       await db.execAsync(`
-        UPDATE trips SET dirty = 1, on_server = 0;
-        UPDATE pois SET dirty = 1, on_server = 0;
-        UPDATE media SET dirty = 1, on_server = 0, remote_path = NULL;
+        DELETE FROM trips WHERE owner_id IS NOT NULL;
+        DELETE FROM pois WHERE author_id IS NOT NULL;
+        DELETE FROM media WHERE author_id IS NOT NULL;
+        DELETE FROM track_points WHERE author_id IS NOT NULL;
+        DELETE FROM trip_members_local;
+        UPDATE trips SET uuid = lower(hex(randomblob(16))), dirty = 1, on_server = 0, access_lost = 0, pulled_at = NULL;
+        UPDATE pois SET uuid = lower(hex(randomblob(16))), dirty = 1, on_server = 0;
+        UPDATE media SET uuid = lower(hex(randomblob(16))), dirty = 1, on_server = 0, remote_path = NULL;
         UPDATE track_points SET synced = 0;
         DELETE FROM pending_deletes;
       `);
@@ -88,11 +108,11 @@ export async function ensureSyncOwner(db: SQLiteDatabase, userId: string) {
 export async function getPendingCounts(db: SQLiteDatabase): Promise<PendingCounts> {
   const row = await db.getFirstAsync<PendingCounts>(`
     SELECT
-      (SELECT COUNT(*) FROM trips WHERE dirty > 0) +
-      (SELECT COUNT(*) FROM pois WHERE dirty > 0) +
-      (SELECT COUNT(*) FROM media WHERE dirty > 0) AS records,
-      (SELECT COUNT(*) FROM track_points WHERE synced = 0) AS points,
-      (SELECT COUNT(*) FROM media WHERE remote_path IS NULL) AS files,
+      (SELECT COUNT(*) FROM trips WHERE dirty > 0 AND owner_id IS NULL) +
+      (SELECT COUNT(*) FROM pois WHERE dirty > 0 AND author_id IS NULL) +
+      (SELECT COUNT(*) FROM media WHERE dirty > 0 AND author_id IS NULL) AS records,
+      (SELECT COUNT(*) FROM track_points WHERE synced = 0 AND author_id IS NULL) AS points,
+      (SELECT COUNT(*) FROM media WHERE remote_path IS NULL AND author_id IS NULL) AS files,
       (SELECT COUNT(*) FROM pending_deletes) AS deletes
   `);
   return row ?? { records: 0, points: 0, files: 0, deletes: 0 };
@@ -123,7 +143,7 @@ export async function runSync(
     ['deletes', () => applyDeletes(db, client, summary)],
     ['trips', () => pushTrips(db, client, summary)],
     ['places', () => pushPois(db, client, summary)],
-    ['points', () => pushPoints(db, client, summary)],
+    ['points', () => pushPoints(db, client, userId, summary)],
     ['files', () => uploadFiles(db, client, userId, summary)],
     ['media', () => pushMedia(db, client, summary)],
   ];
@@ -143,7 +163,7 @@ export async function runSync(
 
 // ─── deletes ───────────────────────────────────────────────────────────────
 async function applyDeletes(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
-  const rows = await db.getAllAsync<{ id: number; kind: 'trip' | 'poi' | 'media'; uuid: string; remote_path: string | null }>(
+  const rows = await db.getAllAsync<{ id: number; kind: 'trip' | 'poi' | 'media' | 'leave'; uuid: string; remote_path: string | null }>(
     'SELECT id, kind, uuid, remote_path FROM pending_deletes ORDER BY id'
   );
   for (const row of rows) {
@@ -151,9 +171,15 @@ async function applyDeletes(db: SQLiteDatabase, client: SupabaseClient, summary:
       const { error } = await client.storage.from(STORAGE_BUCKET).remove([row.remote_path]);
       if (error) throw error;
     }
-    const table = row.kind === 'trip' ? 'trips' : row.kind === 'poi' ? 'pois' : 'media';
-    const { error } = await client.from(table).delete().eq('id', row.uuid);
-    if (error) throw error;
+    if (row.kind === 'leave') {
+      const { error } = await client.rpc('leave_trip', { p_trip: row.uuid });
+      // Already gone from the trip is fine (leave_trip deletes nothing). An owner cannot leave; drop the entry.
+      if (error && !/owner_cannot_leave/.test(error.message)) throw error;
+    } else {
+      const table = row.kind === 'trip' ? 'trips' : row.kind === 'poi' ? 'pois' : 'media';
+      const { error } = await client.from(table).delete().eq('id', row.uuid);
+      if (error) throw error;
+    }
     await db.runAsync('DELETE FROM pending_deletes WHERE id = ?', row.id);
     summary.deletesApplied++;
   }
@@ -176,7 +202,7 @@ async function release(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media') {
 }
 
 async function pushTrips(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
-  await claim(db, 'trips');
+  await claim(db, 'trips', 'owner_id IS NULL');
   const rows = await db.getAllAsync<Trip>('SELECT * FROM trips WHERE dirty = 2');
   try {
     for (const batch of chunk(rows, ROW_BATCH)) {
@@ -199,7 +225,7 @@ async function pushTrips(db: SQLiteDatabase, client: SupabaseClient, summary: Sy
 }
 
 async function pushPois(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
-  await claim(db, 'pois', 'trip_id IN (SELECT id FROM trips WHERE on_server = 1)');
+  await claim(db, 'pois', `author_id IS NULL AND trip_id IN (${SYNCABLE_TRIPS})`);
   const rows = await db.getAllAsync<Poi & { trip_uuid: string }>(
     'SELECT p.*, t.uuid AS trip_uuid FROM pois p JOIN trips t ON t.id = p.trip_id WHERE p.dirty = 2'
   );
@@ -227,12 +253,12 @@ async function pushPois(db: SQLiteDatabase, client: SupabaseClient, summary: Syn
 }
 
 // ─── track points ──────────────────────────────────────────────────────────
-async function pushPoints(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
-  const trips = await db.getAllAsync<{ id: number; uuid: string }>('SELECT id, uuid FROM trips WHERE on_server = 1');
+async function pushPoints(db: SQLiteDatabase, client: SupabaseClient, userId: string, summary: SyncSummary) {
+  const trips = await db.getAllAsync<{ id: number; uuid: string }>(`SELECT id, uuid FROM trips WHERE id IN (${SYNCABLE_TRIPS})`);
   for (const trip of trips) {
     for (;;) {
       const points = await db.getAllAsync<TrackPoint>(
-        'SELECT * FROM track_points WHERE trip_id = ? AND synced = 0 ORDER BY id LIMIT ?',
+        'SELECT * FROM track_points WHERE trip_id = ? AND synced = 0 AND author_id IS NULL ORDER BY id LIMIT ?',
         trip.id,
         POINT_BATCH
       );
@@ -245,6 +271,7 @@ async function pushPoints(db: SQLiteDatabase, client: SupabaseClient, summary: S
       const { error } = await client.from('track_points').upsert(
         [...unique.values()].map((p) => ({
           trip_id: trip.uuid,
+          user_id: userId,
           session: p.session,
           ts: iso(p.ts),
           lat: p.lat,
@@ -253,7 +280,7 @@ async function pushPoints(db: SQLiteDatabase, client: SupabaseClient, summary: S
           accuracy: p.accuracy,
           speed: p.speed,
         })),
-        { onConflict: 'trip_id,session,ts' }
+        { onConflict: 'trip_id,user_id,session,ts' }
       );
       if (error) throw error;
       await db.runAsync(`UPDATE track_points SET synced = 1 WHERE id IN (${placeholders(points.length)})`, points.map((p) => p.id));
@@ -266,7 +293,7 @@ async function pushPoints(db: SQLiteDatabase, client: SupabaseClient, summary: S
 async function uploadFiles(db: SQLiteDatabase, client: SupabaseClient, userId: string, summary: SyncSummary) {
   const rows = await db.getAllAsync<Media & { trip_uuid: string }>(
     `SELECT m.*, t.uuid AS trip_uuid FROM media m JOIN trips t ON t.id = m.trip_id
-     WHERE m.remote_path IS NULL AND t.on_server = 1`
+     WHERE m.remote_path IS NULL AND m.author_id IS NULL AND t.on_server = 1 AND t.access_lost = 0`
   );
   for (const m of rows) {
     const file = new File(Paths.document, m.path);
@@ -289,7 +316,7 @@ async function uploadFiles(db: SQLiteDatabase, client: SupabaseClient, userId: s
 }
 
 async function pushMedia(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
-  await claim(db, 'media', 'trip_id IN (SELECT id FROM trips WHERE on_server = 1)');
+  await claim(db, 'media', `author_id IS NULL AND trip_id IN (${SYNCABLE_TRIPS})`);
   const rows = await db.getAllAsync<Media & { trip_uuid: string }>(
     'SELECT m.*, t.uuid AS trip_uuid FROM media m JOIN trips t ON t.id = m.trip_id WHERE m.dirty = 2'
   );

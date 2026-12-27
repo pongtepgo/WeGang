@@ -81,4 +81,6 @@ src/i18n/       Thai / English strings and provider
 ```bash
 npm run typecheck
 npx expo-doctor
+npm run test:sync   # sync, restore and shared-trip logic (Node 24+)
+npm run test:db     # Row Level Security tests (Docker + Node)
 ```

@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { getKv, setKv } from '@/db/repo';
 import { supabase } from '@/lib/supabase';
 import { getPendingCounts, runSync, type PendingCounts, type SyncSummary } from './engine';
+import { pullSharedTrips, type PullSummary } from './pull';
 import { restoreFromCloud, type RestoreSummary } from './restore';
 
 type SyncValue = {
@@ -13,6 +14,8 @@ type SyncValue = {
   step: string | null;
   lastSyncAt: number | null;
   lastSummary: SyncSummary | null;
+  /** What the last pull received from other members. */
+  lastPull: PullSummary | null;
   pending: PendingCounts | null;
   /** Runs a sync now (manual button). */
   syncNow: () => Promise<void>;
@@ -37,6 +40,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [lastSummary, setLastSummary] = useState<SyncSummary | null>(null);
   const [pending, setPending] = useState<PendingCounts | null>(null);
+  const [lastPull, setLastPull] = useState<PullSummary | null>(null);
   const runningRef = useRef(false);
   const lastAttemptRef = useRef(0);
 
@@ -50,7 +54,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     lastAttemptRef.current = Date.now();
     setSyncing(true);
     try {
-      const summary = await runSync(db, supabase, userId, setStep);
+      // Pull first: it also discovers trips I lost access to, so the upload step does not try to write to them.
+      const pulled: PullSummary = await pullSharedTrips(db, supabase, userId, setStep);
+      setLastPull(pulled);
+      const offline = pulled.errors.some((e) => /network request failed|failed to fetch|timed out/i.test(e));
+      const summary = offline
+        ? { deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0, errors: [] as string[] }
+        : await runSync(db, supabase, userId, setStep);
+      summary.errors.push(...pulled.errors.map((e) => `pull: ${e}`));
       setLastSummary(summary);
       if (summary.errors.length === 0) {
         const now = Date.now();
@@ -114,8 +125,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [userId, requestSync]);
 
   const value = useMemo<SyncValue>(
-    () => ({ syncing, step, lastSyncAt, lastSummary, pending, syncNow, restoreNow, requestSync, refreshPending }),
-    [syncing, step, lastSyncAt, lastSummary, pending, syncNow, restoreNow, requestSync, refreshPending]
+    () => ({ syncing, step, lastSyncAt, lastSummary, lastPull, pending, syncNow, restoreNow, requestSync, refreshPending }),
+    [syncing, step, lastSyncAt, lastSummary, lastPull, pending, syncNow, restoreNow, requestSync, refreshPending]
   );
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }

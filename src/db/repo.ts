@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { distanceOfSessions, groupBySession } from '@/lib/geo';
 import { deleteMediaFile, deleteTripMediaFolder } from '@/lib/media-files';
-import type { Media, MediaKind, Poi, TrackPoint, Trip, TripSummary } from './types';
+import type { Media, MediaKind, Poi, TrackPoint, Trip, TripMember, TripSummary } from './types';
 
 // ─── key/value settings ────────────────────────────────────────────────────
 export async function getKv(db: SQLiteDatabase, key: string): Promise<string | null> {
@@ -56,18 +56,24 @@ export async function createTrip(db: SQLiteDatabase, name: string, note: string)
 
 export async function deleteTrip(db: SQLiteDatabase, id: number) {
   await db.withTransactionAsync(async () => {
-    // Queue server-side deletes first: the server cascades rows, but stored files need their own delete.
-    const trip = await db.getFirstAsync<{ uuid: string; on_server: number }>(
-      'SELECT uuid, on_server FROM trips WHERE id = ?',
+    const trip = await db.getFirstAsync<{ uuid: string; on_server: number; owner_id: string | null }>(
+      'SELECT uuid, on_server, owner_id FROM trips WHERE id = ?',
       id
     );
     if (trip?.on_server) {
-      await db.runAsync(
-        `INSERT INTO pending_deletes (kind, uuid, remote_path)
-         SELECT 'media', uuid, remote_path FROM media WHERE trip_id = ? AND remote_path IS NOT NULL`,
-        id
-      );
-      await db.runAsync("INSERT INTO pending_deletes (kind, uuid) VALUES ('trip', ?)", trip.uuid);
+      if (trip.owner_id !== null) {
+        // Someone else's trip: deleting it here means leaving it (their content and the trip stay for the others).
+        await db.runAsync("INSERT INTO pending_deletes (kind, uuid) VALUES ('leave', ?)", trip.uuid);
+      } else {
+        // My trip: the server cascades rows, but my stored files need their own delete.
+        await db.runAsync(
+          `INSERT INTO pending_deletes (kind, uuid, remote_path)
+           SELECT 'media', uuid, remote_path FROM media
+           WHERE trip_id = ? AND remote_path IS NOT NULL AND author_id IS NULL`,
+          id
+        );
+        await db.runAsync("INSERT INTO pending_deletes (kind, uuid) VALUES ('trip', ?)", trip.uuid);
+      }
     }
     await db.runAsync('DELETE FROM track_points WHERE trip_id = ?', id);
     await db.runAsync('DELETE FROM pois WHERE trip_id = ?', id);
@@ -180,4 +186,12 @@ export async function deleteMedia(db: SQLiteDatabase, id: number) {
     await db.runAsync('DELETE FROM media WHERE id = ?', id);
   });
   if (media) deleteMediaFile(media.path);
+}
+
+// ─── group trips ───────────────────────────────────────────────────────────
+export async function listMembers(db: SQLiteDatabase, tripId: number): Promise<TripMember[]> {
+  return db.getAllAsync<TripMember>(
+    "SELECT * FROM trip_members_local WHERE trip_id = ? ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'member' THEN 1 ELSE 2 END, joined_at, user_id",
+    tripId
+  );
 }
