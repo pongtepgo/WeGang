@@ -57,6 +57,11 @@ everything is written to the local SQLite database first and uploaded later.
 
 Without these variables the app runs normally and the backup section in Settings is hidden behind a notice.
 
+## Documentation
+
+- [`docs/functional-spec.md`](docs/functional-spec.md): what each feature does, its rules, limits and known
+  gaps, with test status. It is a living document (in Thai): update it in the same commit as any behaviour change.
+
 ## Project layout
 
 ```
@@ -66,7 +71,8 @@ src/location/   Background tracking task, recording controller, presets
 src/lib/        GPX, geo maths, EXIF parsing, media file handling, Supabase client
 src/auth/       Google sign-in (Supabase OAuth) provider
 src/sync/       One-way backup engine and provider
-supabase/       SQL migrations for the backend
+supabase/       SQL migrations and database tests (supabase/tests/run.sh)
+docs/           Functional specification (living document)
 src/i18n/       Thai / English strings and provider
 ```
 

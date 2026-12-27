@@ -81,3 +81,6 @@ If an Expo tool, skill, or doc leaves you guessing, forces a workaround, or give
 Never include secrets or personal data. Show the user the message and get their consent before sending. If they decline, do not ask again this session.
 
 <!-- END EXPO AGENT CLI MANAGED BLOCK -->
+## Project documentation
+- Keep `docs/functional-spec.md` up to date. Whenever behaviour, limits or assumptions of a feature change, update the matching section, the limits table and the change log in the same commit as the code.
+- After changing SQL under `supabase/migrations`, run `supabase/tests/run.sh` (needs Docker) and keep it passing.
