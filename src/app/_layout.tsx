@@ -26,6 +26,8 @@ function RootStack() {
       <Stack.Screen name="trip/[id]/index" options={{ title: '' }} />
       <Stack.Screen name="trip/[id]/poi" options={{ title: t('poi.titleNew'), presentation: 'modal' }} />
       <Stack.Screen name="trip/[id]/media/[mediaId]" options={{ title: '' }} />
+      <Stack.Screen name="trip/[id]/members" options={{ title: t('group.members') }} />
+      <Stack.Screen name="join" options={{ title: t('group.joinTitle'), presentation: 'modal' }} />
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
     </Stack>
   );

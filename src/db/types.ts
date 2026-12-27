@@ -28,7 +28,8 @@ export type Authored = { author_id: string | null };
 export type TripMember = {
   trip_id: number;
   user_id: string;
-  role: 'owner' | 'member';
+  /** 'former' = left or removed, but their content is still in the trip. */
+  role: 'owner' | 'member' | 'former';
   joined_at: number;
   display_name: string;
   avatar_url: string | null;
@@ -78,5 +79,10 @@ export type Media = SyncFields & Authored & {
 export type TripSummary = Trip & {
   poi_count: number;
   media_count: number;
+  /** Length of my own recorded route. */
   distance_m: number;
+  /** People currently in the trip (1 for a solo trip). */
+  member_count: number;
+  /** Display name of the owner when someone else shared the trip with me. */
+  owner_name: string | null;
 };

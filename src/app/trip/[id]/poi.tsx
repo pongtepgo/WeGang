@@ -26,6 +26,9 @@ export default function PoiFormScreen() {
   );
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Set when the place was added by another member: it can be viewed but not changed.
+  const [readOnlyBy, setReadOnlyBy] = useState<string | null>(null);
+  const readOnly = readOnlyBy !== null;
 
   async function useCurrentLocation(silent = false) {
     setLocating(true);
@@ -43,11 +46,19 @@ export default function PoiFormScreen() {
 
   useEffect(() => {
     if (poiId !== null) {
-      getPoi(db, poiId).then((poi) => {
+      getPoi(db, poiId).then(async (poi) => {
         if (!poi) return;
         setTitle(poi.title);
         setNote(poi.note);
         setCoord({ lat: poi.lat, lng: poi.lng });
+        if (poi.author_id !== null) {
+          const member = await db.getFirstAsync<{ display_name: string }>(
+            'SELECT display_name FROM trip_members_local WHERE trip_id = ? AND user_id = ?',
+            poi.trip_id,
+            poi.author_id
+          );
+          setReadOnlyBy(member?.display_name || t('group.unknownMember'));
+        }
       });
     } else if (!coord) {
       useCurrentLocation(true);
@@ -96,12 +107,14 @@ export default function PoiFormScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: t(poiId === null ? 'poi.titleNew' : 'poi.titleEdit') }} />
+      <Stack.Screen options={{ title: t(poiId === null ? 'poi.titleNew' : readOnly ? 'poi.titleView' : 'poi.titleEdit') }} />
+      {readOnly && <Text style={styles.readOnly}>{t('group.readOnly', { name: readOnlyBy })}</Text>}
       <Text style={styles.label}>{t('poi.name')}</Text>
       <TextInput
         style={styles.input}
         value={title}
         onChangeText={setTitle}
+        editable={!readOnly}
         placeholder={t('poi.namePlaceholder')}
         placeholderTextColor={colors.muted}
         maxLength={80}
@@ -111,6 +124,7 @@ export default function PoiFormScreen() {
         style={[styles.input, styles.multiline]}
         value={note}
         onChangeText={setNote}
+        editable={!readOnly}
         multiline
         textAlignVertical="top"
         maxLength={1000}
@@ -119,9 +133,13 @@ export default function PoiFormScreen() {
       <View style={styles.coordBox}>
         <Text style={styles.coordText}>{coord ? formatCoord(coord.lat, coord.lng) : '—'}</Text>
       </View>
-      <Button label={t('poi.useCurrent')} variant="secondary" onPress={() => useCurrentLocation()} loading={locating} />
-      <Button label={t('common.save')} onPress={onSave} loading={saving} style={styles.save} />
-      {poiId !== null && <Button label={t('common.delete')} variant="danger" onPress={onDelete} />}
+      {!readOnly && (
+        <>
+          <Button label={t('poi.useCurrent')} variant="secondary" onPress={() => useCurrentLocation()} loading={locating} />
+          <Button label={t('common.save')} onPress={onSave} loading={saving} style={styles.save} />
+          {poiId !== null && <Button label={t('common.delete')} variant="danger" onPress={onDelete} />}
+        </>
+      )}
     </ScrollView>
   );
 }
@@ -149,4 +167,5 @@ const styles = StyleSheet.create({
   },
   coordText: { fontSize: 15, color: colors.ink, fontVariant: ['tabular-nums'] },
   save: { marginTop: 8 },
+  readOnly: { fontSize: 13, color: colors.muted, backgroundColor: colors.background, padding: 10, borderRadius: radius.md },
 });

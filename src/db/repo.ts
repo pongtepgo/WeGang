@@ -23,16 +23,20 @@ export async function setKv(db: SQLiteDatabase, key: string, value: string | nul
 
 // ─── trips ─────────────────────────────────────────────────────────────────
 export async function listTrips(db: SQLiteDatabase): Promise<TripSummary[]> {
-  const trips = await db.getAllAsync<Trip & { poi_count: number; media_count: number }>(`
+  const trips = await db.getAllAsync<
+    Trip & { poi_count: number; media_count: number; member_count: number; owner_name: string | null }
+  >(`
     SELECT t.*,
       (SELECT COUNT(*) FROM pois p WHERE p.trip_id = t.id) AS poi_count,
-      (SELECT COUNT(*) FROM media m WHERE m.trip_id = t.id) AS media_count
+      (SELECT COUNT(*) FROM media m WHERE m.trip_id = t.id) AS media_count,
+      MAX(1, (SELECT COUNT(*) FROM trip_members_local x WHERE x.trip_id = t.id AND x.role <> 'former')) AS member_count,
+      (SELECT x.display_name FROM trip_members_local x WHERE x.trip_id = t.id AND x.user_id = t.owner_id) AS owner_name
     FROM trips t
     ORDER BY t.created_at DESC
   `);
   const result: TripSummary[] = [];
   for (const trip of trips) {
-    const points = await getTrackPoints(db, trip.id);
+    const points = await getTrackPoints(db, trip.id, true);
     result.push({ ...trip, distance_m: distanceOfSessions(groupBySession(points)) });
   }
   return result;
@@ -84,9 +88,10 @@ export async function deleteTrip(db: SQLiteDatabase, id: number) {
 }
 
 // ─── track points ──────────────────────────────────────────────────────────
-export async function getTrackPoints(db: SQLiteDatabase, tripId: number): Promise<TrackPoint[]> {
+/** All recorded points of a trip (every member's), or only mine. */
+export async function getTrackPoints(db: SQLiteDatabase, tripId: number, onlyMine = false): Promise<TrackPoint[]> {
   return db.getAllAsync<TrackPoint>(
-    'SELECT * FROM track_points WHERE trip_id = ? ORDER BY session, ts, id',
+    `SELECT * FROM track_points WHERE trip_id = ? ${onlyMine ? 'AND author_id IS NULL' : ''} ORDER BY author_id, session, ts, id`,
     tripId
   );
 }

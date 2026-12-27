@@ -1,11 +1,12 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button, Card } from '@/components/ui';
 import { getKv, setKv } from '@/db/repo';
 import { useI18n, type LangPreference } from '@/i18n';
 import { formatDateTime } from '@/lib/format';
+import { supabase } from '@/lib/supabase';
 import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/presets';
 import { useSync } from '@/sync/SyncProvider';
 import { colors } from '@/theme';
@@ -32,6 +33,39 @@ export default function SettingsScreen() {
   const sync = useSync();
   const [quality, setQuality] = useState<QualityPreset>(DEFAULT_QUALITY);
   const [signingIn, setSigningIn] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [nameSaved, setNameSaved] = useState(false);
+  const userId = auth.user?.id ?? null;
+
+  // The name friends see in shared trips (starts as the Google account name).
+  useEffect(() => {
+    if (!supabase || !userId) return;
+    let active = true;
+    supabase
+      .from('profiles')
+      .select('display_name')
+      .eq('id', userId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active && data) setDisplayName(data.display_name ?? '');
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  async function saveDisplayName() {
+    const name = displayName.trim().slice(0, 40);
+    if (!supabase || !userId || !name) return;
+    const { error } = await supabase.from('profiles').update({ display_name: name }).eq('id', userId);
+    if (error) {
+      Alert.alert(t('group.actionFailed'));
+      return;
+    }
+    setDisplayName(name);
+    setNameSaved(true);
+    setTimeout(() => setNameSaved(false), 2000);
+  }
 
   useEffect(() => {
     getKv(db, KV_QUALITY).then((v) => {
@@ -84,6 +118,21 @@ export default function SettingsScreen() {
         ) : (
           <>
             <Text style={styles.guideText}>{t('account.signedInAs', { email: auth.user.email ?? '' })}</Text>
+            <Text style={styles.fieldLabel}>{t('account.displayName')}</Text>
+            <TextInput
+              style={styles.input}
+              value={displayName}
+              onChangeText={(v) => {
+                setDisplayName(v);
+                setNameSaved(false);
+              }}
+              onEndEditing={saveDisplayName}
+              maxLength={40}
+              placeholder={t('account.displayName')}
+              placeholderTextColor={colors.muted}
+              returnKeyType="done"
+            />
+            <Text style={styles.note}>{nameSaved ? t('account.displayNameSaved') : t('account.displayNameHint')}</Text>
             <Text style={styles.guideText}>
               {sync.lastSyncAt
                 ? t('account.lastSync', { time: formatDateTime(sync.lastSyncAt, lang) })
@@ -163,5 +212,16 @@ const styles = StyleSheet.create({
   guideText: { fontSize: 14, color: colors.ink, lineHeight: 20 },
   error: { fontSize: 13, color: colors.danger, lineHeight: 18 },
   note: { fontSize: 12, color: colors.muted },
+  fieldLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 4 },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 15,
+    color: colors.ink,
+    backgroundColor: colors.surface,
+  },
   about: { textAlign: 'center', color: colors.muted, fontSize: 12, marginTop: 20 },
 });

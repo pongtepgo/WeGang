@@ -16,6 +16,8 @@ type SyncValue = {
   lastSummary: SyncSummary | null;
   /** What the last pull received from other members. */
   lastPull: PullSummary | null;
+  /** Increases whenever a sync or restore changed local data, so screens can reload. */
+  dataVersion: number;
   pending: PendingCounts | null;
   /** Runs a sync now (manual button). */
   syncNow: () => Promise<void>;
@@ -41,6 +43,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [lastSummary, setLastSummary] = useState<SyncSummary | null>(null);
   const [pending, setPending] = useState<PendingCounts | null>(null);
   const [lastPull, setLastPull] = useState<PullSummary | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
   const runningRef = useRef(false);
   const lastAttemptRef = useRef(0);
 
@@ -77,6 +80,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       runningRef.current = false;
       setStep(null);
       setSyncing(false);
+      setDataVersion((v) => v + 1);
       await refreshPending();
     }
   }, [db, userId, refreshPending]);
@@ -93,6 +97,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       runningRef.current = false;
       setStep(null);
       setSyncing(false);
+      setDataVersion((v) => v + 1);
       await refreshPending();
     }
   }, [db, userId, refreshPending]);
@@ -125,8 +130,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [userId, requestSync]);
 
   const value = useMemo<SyncValue>(
-    () => ({ syncing, step, lastSyncAt, lastSummary, lastPull, pending, syncNow, restoreNow, requestSync, refreshPending }),
-    [syncing, step, lastSyncAt, lastSummary, lastPull, pending, syncNow, restoreNow, requestSync, refreshPending]
+    () => ({ syncing, step, lastSyncAt, lastSummary, lastPull, dataVersion, pending, syncNow, restoreNow, requestSync, refreshPending }),
+    [syncing, step, lastSyncAt, lastSummary, lastPull, dataVersion, pending, syncNow, restoreNow, requestSync, refreshPending]
   );
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }

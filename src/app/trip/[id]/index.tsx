@@ -3,16 +3,18 @@ import * as Sharing from 'expo-sharing';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import { useAuth } from '@/auth/AuthProvider';
 import { Button, Stat } from '@/components/ui';
-import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listPois } from '@/db/repo';
-import type { Media, MediaKind, Poi, TrackPoint, Trip } from '@/db/types';
+import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, listPois } from '@/db/repo';
+import type { Media, MediaKind, Poi, TrackPoint, Trip, TripMember } from '@/db/types';
 import { useI18n } from '@/i18n';
 import { addMediaToTrip } from '@/lib/add-media';
 import { formatDateTime, formatDistance, formatDuration, formatTime } from '@/lib/format';
 import { distanceOfSessions, durationOfSessions, groupBySession } from '@/lib/geo';
 import { buildGpx, writeGpxFile } from '@/lib/gpx';
+import { buildMemberViews, normalizeUserId, viewFor } from '@/lib/members';
 import { resolveMediaUri } from '@/lib/media-files';
 import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/presets';
 import type { ActiveRecording } from '@/location/store';
@@ -37,13 +39,15 @@ export default function TripScreen() {
   const router = useRouter();
   const { t, lang } = useI18n();
   const { height } = useWindowDimensions();
-  const { requestSync } = useSync();
+  const { requestSync, dataVersion } = useSync();
+  const { user } = useAuth();
   const mapRef = useRef<MapView>(null);
 
   const [trip, setTrip] = useState<Trip | null>(null);
   const [points, setPoints] = useState<TrackPoint[]>([]);
   const [pois, setPois] = useState<Poi[]>([]);
   const [media, setMedia] = useState<Media[]>([]);
+  const [members, setMembers] = useState<TripMember[]>([]);
   const [recording, setRecording] = useState<ActiveRecording | null>(null);
   const [busy, setBusy] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -51,17 +55,19 @@ export default function TripScreen() {
   const recordingThisTrip = recording?.tripId === tripId;
 
   const load = useCallback(async () => {
-    const [tr, pts, ps, ms, rec] = await Promise.all([
+    const [tr, pts, ps, ms, mem, rec] = await Promise.all([
       getTrip(db, tripId),
       getTrackPoints(db, tripId),
       listPois(db, tripId),
       listMedia(db, tripId),
+      listMembers(db, tripId),
       getRecordingState(),
     ]);
     setTrip(tr);
     setPoints(pts);
     setPois(ps);
     setMedia(ms);
+    setMembers(mem);
     setRecording(rec);
   }, [db, tripId]);
 
@@ -71,6 +77,19 @@ export default function TripScreen() {
     }, [load])
   );
 
+  // A sync (for example one that brought in a friend's places) finished while this screen is open.
+  useEffect(() => {
+    load();
+  }, [dataVersion, load]);
+
+  const views = useMemo(
+    () => buildMemberViews(members, user?.id, { you: t('group.you'), unknown: t('group.unknownMember') }),
+    [members, user?.id, t]
+  );
+  const isGroup = members.filter((m) => m.role !== 'former').length > 1 || trip?.owner_id != null;
+  const isOwner = trip != null && trip.owner_id === null;
+  const authorName = (authorId: string | null) => viewFor(views, authorId, t('group.unknownMember')).name;
+
   // Refresh the live track while this trip is being recorded.
   useEffect(() => {
     if (!recordingThisTrip) return;
@@ -78,9 +97,25 @@ export default function TripScreen() {
     return () => clearInterval(timer);
   }, [recordingThisTrip, load]);
 
-  const sessions = useMemo(() => groupBySession(points), [points]);
-  const distance = useMemo(() => distanceOfSessions(sessions), [sessions]);
-  const duration = useMemo(() => durationOfSessions(sessions), [sessions]);
+  const myPoints = useMemo(() => points.filter((p) => p.author_id === null), [points]);
+  const mySessions = useMemo(() => groupBySession(myPoints), [myPoints]);
+  const distance = useMemo(() => distanceOfSessions(mySessions), [mySessions]);
+  const duration = useMemo(() => durationOfSessions(mySessions), [mySessions]);
+
+  // One line per person and recording session, drawn in that person's colour.
+  const routes = useMemo(() => {
+    const byKey = new Map<string, { key: string; authorId: string | null; coords: { latitude: number; longitude: number }[] }>();
+    for (const p of points) {
+      const key = `${p.author_id ?? 'me'}:${p.session}`;
+      let route = byKey.get(key);
+      if (!route) {
+        route = { key, authorId: p.author_id, coords: [] };
+        byKey.set(key, route);
+      }
+      route.coords.push({ latitude: p.lat, longitude: p.lng });
+    }
+    return [...byKey.values()];
+  }, [points]);
 
   const mapCoords = useMemo(() => {
     const list = points.map((p) => ({ latitude: p.lat, longitude: p.lng }));
@@ -113,7 +148,7 @@ export default function TripScreen() {
         kind: 'poi',
         ts: p.created_at,
         title: p.title,
-        subtitle: p.note,
+        subtitle: p.author_id !== null ? t('group.addedBy', { name: authorName(p.author_id) }) : p.note,
         open: () => router.push({ pathname: '/trip/[id]/poi', params: { id: String(tripId), poiId: String(p.id) } }),
       });
     }
@@ -123,14 +158,20 @@ export default function TripScreen() {
         kind: m.kind,
         ts: m.taken_at,
         title: m.caption || t(m.kind === 'photo' ? 'trip.kind.photo' : 'trip.kind.video'),
-        subtitle: m.lat === null ? t('trip.noLocation') : '',
+        subtitle:
+          m.author_id !== null
+            ? t('group.addedBy', { name: authorName(m.author_id) })
+            : m.lat === null
+              ? t('trip.noLocation')
+              : '',
         imageUri: m.kind === 'photo' ? resolveMediaUri(m.path) : undefined,
         open: () =>
           router.push({ pathname: '/trip/[id]/media/[mediaId]', params: { id: String(tripId), mediaId: String(m.id) } }),
       });
     }
     return items.sort((a, b) => a.ts - b.ts);
-  }, [pois, media, router, tripId, t]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pois, media, router, tripId, t, views]);
 
   function openSystemSettings() {
     Linking.openSettings().catch(() => {});
@@ -214,7 +255,8 @@ export default function TripScreen() {
       return;
     }
     try {
-      const uri = await writeGpxFile(trip, buildGpx(trip, points, pois, media));
+      const names = new Map(members.map((m) => [m.user_id, m.display_name || t('group.unknownMember')]));
+      const uri = await writeGpxFile(trip, buildGpx(trip, points, pois, media, names));
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { mimeType: 'application/gpx+xml', dialogTitle: t('trip.export') });
       }
@@ -224,29 +266,47 @@ export default function TripScreen() {
   }
 
   function confirmDelete() {
-    Alert.alert(t('trip.deleteConfirmTitle'), t('trip.deleteConfirmBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            if (recordingThisTrip) await stopRecording();
-            await deleteTrip(db, tripId);
-            router.replace('/');
-          } catch {
-            Alert.alert(t('common.error'));
-          }
+    // On a trip someone else owns, deleting means leaving it; the others keep the trip and what I added.
+    const leaving = trip?.owner_id != null;
+    Alert.alert(
+      leaving ? t('group.leaveConfirmTitle') : t('trip.deleteConfirmTitle'),
+      leaving ? t('group.leaveConfirmBody') : t('trip.deleteConfirmBody'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: leaving ? t('group.leave') : t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (recordingThisTrip) await stopRecording();
+              await deleteTrip(db, tripId);
+              requestSync();
+              router.replace('/');
+            } catch {
+              Alert.alert(t('common.error'));
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
+  }
+
+  function openMembers() {
+    router.push({ pathname: '/trip/[id]/members', params: { id: String(tripId) } });
   }
 
   function openMenu() {
+    const lost = trip?.access_lost === 1;
+    const leaving = trip?.owner_id != null;
     Alert.alert(trip?.name ?? '', undefined, [
       { text: t('trip.export'), onPress: exportGpx },
-      { text: t('trip.delete'), style: 'destructive', onPress: confirmDelete },
-      { text: t('common.cancel'), style: 'cancel' },
+      ...(lost ? [] : [{ text: t('trip.menu.members'), onPress: openMembers }]),
+      {
+        text: lost ? t('group.deleteLocalCopy') : leaving ? t('group.leave') : t('trip.delete'),
+        style: 'destructive' as const,
+        onPress: confirmDelete,
+      },
+      { text: t('common.cancel'), style: 'cancel' as const },
     ]);
   }
 
@@ -282,11 +342,11 @@ export default function TripScreen() {
           });
         }}
       >
-        {sessions.map((s) => (
+        {routes.map((r) => (
           <Polyline
-            key={`s-${s[0].session}`}
-            coordinates={s.map((p) => ({ latitude: p.lat, longitude: p.lng }))}
-            strokeColor={colors.trackLine}
+            key={r.key}
+            coordinates={r.coords}
+            strokeColor={isGroup ? viewFor(views, r.authorId, '').color : colors.trackLine}
             strokeWidth={5}
           />
         ))}
@@ -295,8 +355,8 @@ export default function TripScreen() {
             key={`poi-${p.id}`}
             coordinate={{ latitude: p.lat, longitude: p.lng }}
             title={p.title}
-            description={p.note || undefined}
-            pinColor="red"
+            description={p.author_id !== null ? t('group.addedBy', { name: authorName(p.author_id) }) : p.note || undefined}
+            pinColor={isGroup ? viewFor(views, p.author_id, '').color : 'red'}
             onCalloutPress={() =>
               router.push({ pathname: '/trip/[id]/poi', params: { id: String(tripId), poiId: String(p.id) } })
             }
@@ -308,8 +368,12 @@ export default function TripScreen() {
               key={`media-${m.id}`}
               coordinate={{ latitude: m.lat, longitude: m.lng }}
               title={m.caption || t(m.kind === 'photo' ? 'trip.kind.photo' : 'trip.kind.video')}
-              description={formatDateTime(m.taken_at, lang)}
-              pinColor={m.kind === 'photo' ? 'azure' : 'violet'}
+              description={
+                m.author_id !== null
+                  ? `${authorName(m.author_id)} · ${formatDateTime(m.taken_at, lang)}`
+                  : formatDateTime(m.taken_at, lang)
+              }
+              pinColor={isGroup ? viewFor(views, m.author_id, '').color : m.kind === 'photo' ? 'azure' : 'violet'}
               onCalloutPress={() =>
                 router.push({
                   pathname: '/trip/[id]/media/[mediaId]',
@@ -322,10 +386,38 @@ export default function TripScreen() {
       </MapView>
 
       <View style={styles.panel}>
+        {trip.access_lost === 1 && (
+          <View style={styles.banner}>
+            <Text style={styles.bannerText}>{t('group.accessLost')}</Text>
+          </View>
+        )}
+        {trip.access_lost === 0 && (
+          <View style={styles.membersRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              {isGroup &&
+                members
+                  .filter((m) => m.role !== 'former')
+                  .map((m) => {
+                    const v = viewFor(views, m.user_id === normalizeUserId(user?.id) ? null : m.user_id, '');
+                    return (
+                      <View key={m.user_id} style={styles.chip}>
+                        <View style={[styles.dot, { backgroundColor: v.color }]} />
+                        <Text style={styles.chipText} numberOfLines={1}>
+                          {v.name}
+                        </Text>
+                      </View>
+                    );
+                  })}
+            </ScrollView>
+            <Pressable style={styles.inviteButton} onPress={openMembers} accessibilityRole="button">
+              <Text style={styles.inviteLabel}>{isGroup ? `👥 ${t('group.members')}` : `＋ ${t('group.share')}`}</Text>
+            </Pressable>
+          </View>
+        )}
         <View style={styles.stats}>
-          <Stat label={t('trip.stats.distance')} value={formatDistance(distance)} />
+          <Stat label={isGroup ? t('trip.yourRoute') : t('trip.stats.distance')} value={formatDistance(distance)} />
           <Stat label={t('trip.stats.duration')} value={formatDuration(duration)} />
-          <Stat label={t('trip.stats.points')} value={String(points.length)} />
+          <Stat label={t('trip.stats.points')} value={String(myPoints.length)} />
         </View>
 
         <Button
@@ -386,6 +478,31 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 10,
   },
+  banner: { backgroundColor: '#fff4e6', borderRadius: radius.md, padding: 10 },
+  bannerText: { color: '#a8590a', fontSize: 12 },
+  membersRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chips: { gap: 6, alignItems: 'center' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: colors.background,
+    maxWidth: 140,
+  },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  chipText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  inviteButton: {
+    marginLeft: 'auto',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  inviteLabel: { fontSize: 12, fontWeight: '800', color: colors.primary },
   stats: { flexDirection: 'row' },
   actions: { flexDirection: 'row', gap: 8 },
   action: { flex: 1, paddingHorizontal: 4 },

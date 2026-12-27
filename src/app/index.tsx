@@ -8,12 +8,14 @@ import type { TripSummary } from '@/db/types';
 import { useI18n } from '@/i18n';
 import { formatDateTime, formatDistance } from '@/lib/format';
 import { getRecordingState } from '@/location/tracking';
+import { useSync } from '@/sync/SyncProvider';
 import { colors } from '@/theme';
 
 export default function TripListScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const { t, lang } = useI18n();
+  const { dataVersion } = useSync();
   const [trips, setTrips] = useState<TripSummary[]>([]);
   const [recordingTripId, setRecordingTripId] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -31,7 +33,7 @@ export default function TripListScreen() {
       return () => {
         active = false;
       };
-    }, [db])
+    }, [db, dataVersion])
   );
 
   return (
@@ -58,8 +60,15 @@ export default function TripListScreen() {
                   {item.name}
                 </Text>
                 {recordingTripId === item.id && <Text style={styles.badge}>● {t('trips.recording')}</Text>}
+                {(item.member_count > 1 || item.owner_id !== null) && (
+                  <Text style={styles.group}>👥 {t('group.people', { n: item.member_count })}</Text>
+                )}
               </View>
               <Text style={styles.date}>{formatDateTime(item.created_at, lang)}</Text>
+              {item.owner_id !== null && (
+                <Text style={styles.shared}>{t('group.sharedBy', { name: item.owner_name || t('group.unknownMember') })}</Text>
+              )}
+              {item.access_lost === 1 && <Text style={styles.lost}>{t('group.accessLost')}</Text>}
               <Text style={styles.summary}>
                 {t('trips.summary', {
                   distance: formatDistance(item.distance_m),
@@ -71,9 +80,14 @@ export default function TripListScreen() {
           </Pressable>
         )}
       />
-      <Pressable style={styles.fab} onPress={() => router.push('/trip/new')} accessibilityRole="button">
-        <Text style={styles.fabLabel}>＋ {t('trips.new')}</Text>
-      </Pressable>
+      <View style={styles.fabRow}>
+        <Pressable style={[styles.fab, styles.fabSecondary]} onPress={() => router.push('/join')} accessibilityRole="button">
+          <Text style={[styles.fabLabel, styles.fabSecondaryLabel]}>{t('group.join')}</Text>
+        </Pressable>
+        <Pressable style={styles.fab} onPress={() => router.push('/trip/new')} accessibilityRole="button">
+          <Text style={styles.fabLabel}>＋ {t('trips.new')}</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -89,10 +103,13 @@ const styles = StyleSheet.create({
   summary: { fontSize: 13, color: colors.ink, marginTop: 4 },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 60, fontSize: 15 },
   headerLink: { fontSize: 22, color: colors.ink, paddingHorizontal: 8 },
+  group: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  shared: { fontSize: 12, color: colors.muted },
+  lost: { fontSize: 12, color: colors.danger },
+  fabRow: { position: 'absolute', right: 16, bottom: 24, flexDirection: 'row', gap: 10 },
+  fabSecondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  fabSecondaryLabel: { color: colors.ink },
   fab: {
-    position: 'absolute',
-    right: 16,
-    bottom: 24,
     backgroundColor: colors.primary,
     borderRadius: 28,
     paddingHorizontal: 20,

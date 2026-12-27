@@ -34,12 +34,22 @@ export default function MediaScreen() {
   const [media, setMedia] = useState<Media | null>(null);
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
+  const [readOnlyBy, setReadOnlyBy] = useState<string | null>(null);
 
   useEffect(() => {
-    getMedia(db, Number(mediaId)).then((m) => {
+    getMedia(db, Number(mediaId)).then(async (m) => {
       setMedia(m);
       setCaption(m?.caption ?? '');
+      if (m && m.author_id !== null) {
+        const member = await db.getFirstAsync<{ display_name: string }>(
+          'SELECT display_name FROM trip_members_local WHERE trip_id = ? AND user_id = ?',
+          m.trip_id,
+          m.author_id
+        );
+        setReadOnlyBy(member?.display_name || t('group.unknownMember'));
+      }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, mediaId]);
 
   if (!media) return <Text style={styles.loading}>{t('common.loading')}</Text>;
@@ -95,19 +105,25 @@ export default function MediaScreen() {
         </Text>
       </View>
 
+      {readOnlyBy !== null && <Text style={styles.readOnly}>{t('group.readOnly', { name: readOnlyBy })}</Text>}
       <Text style={styles.label}>{t('media.caption')}</Text>
       <TextInput
         style={styles.input}
         value={caption}
         onChangeText={setCaption}
+        editable={readOnlyBy === null}
         placeholder={t('media.captionPlaceholder')}
         placeholderTextColor={colors.muted}
         multiline
         textAlignVertical="top"
         maxLength={1000}
       />
-      <Button label={t('common.save')} onPress={saveCaption} loading={saving} />
-      <Button label={t('common.delete')} variant="danger" onPress={confirmDelete} />
+      {readOnlyBy === null && (
+        <>
+          <Button label={t('common.save')} onPress={saveCaption} loading={saving} />
+          <Button label={t('common.delete')} variant="danger" onPress={confirmDelete} />
+        </>
+      )}
     </ScrollView>
   );
 }
@@ -117,6 +133,7 @@ const styles = StyleSheet.create({
   loading: { padding: 24, color: colors.muted },
   missing: { padding: 40, textAlign: 'center', color: colors.muted },
   meta: { gap: 2 },
+  readOnly: { fontSize: 13, color: colors.muted, backgroundColor: colors.background, padding: 10, borderRadius: radius.md },
   metaText: { fontSize: 13, color: colors.muted },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 6 },
   input: {
