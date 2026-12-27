@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Runs the Row Level Security tests against a throwaway Postgres container (needs Docker + Node).
+# It replays the real migrations on top of minimal stand-ins for Supabase's auth/storage schemas.
+#   supabase/tests/run.sh
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export PG_CONTAINER="${PG_CONTAINER:-wegang-pgtest}"
+
+cleanup() { docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+cleanup
+docker run -d --name "$PG_CONTAINER" -e POSTGRES_PASSWORD=pw postgres:16-alpine >/dev/null
+for _ in $(seq 1 60); do docker exec "$PG_CONTAINER" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+sleep 2
+
+psql_run() { docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -q; }
+psql_run < supabase/tests/stubs.sql
+psql_run < supabase/migrations/20261228000000_init_backup_schema.sql
+psql_run < supabase/tests/legacy.sql   # data that exists before the group migration
+psql_run < supabase/migrations/20261229000000_group_trips.sql
+node supabase/tests/rls.mjs
