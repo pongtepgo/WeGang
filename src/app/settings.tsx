@@ -1,10 +1,13 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Card } from '@/components/ui';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useAuth } from '@/auth/AuthProvider';
+import { Button, Card } from '@/components/ui';
 import { getKv, setKv } from '@/db/repo';
 import { useI18n, type LangPreference } from '@/i18n';
+import { formatDateTime } from '@/lib/format';
 import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/presets';
+import { useSync } from '@/sync/SyncProvider';
 import { colors } from '@/theme';
 
 const LANGUAGES: LangPreference[] = ['system', 'th', 'en'];
@@ -24,8 +27,11 @@ function Option({ label, desc, selected, onPress }: { label: string; desc?: stri
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
-  const { t, preference, setPreference } = useI18n();
+  const { t, lang, preference, setPreference } = useI18n();
+  const auth = useAuth();
+  const sync = useSync();
   const [quality, setQuality] = useState<QualityPreset>(DEFAULT_QUALITY);
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     getKv(db, KV_QUALITY).then((v) => {
@@ -38,8 +44,63 @@ export default function SettingsScreen() {
     setKv(db, KV_QUALITY, q);
   }
 
+  async function signIn() {
+    setSigningIn(true);
+    try {
+      await auth.signInWithGoogle();
+    } catch {
+      Alert.alert(t('account.signInFailed'));
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  const pending = sync.pending;
+  const hasPending = !!pending && pending.records + pending.points + pending.deletes > 0;
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
+      <Text style={styles.section}>{t('account.title')}</Text>
+      <Card style={styles.guide}>
+        {!auth.configured ? (
+          <Text style={styles.guideText}>{t('account.notConfigured')}</Text>
+        ) : !auth.user ? (
+          <>
+            <Text style={styles.guideText}>{t('account.signedOut')}</Text>
+            <Button label={t('account.signInGoogle')} onPress={signIn} loading={signingIn || auth.loading} />
+          </>
+        ) : (
+          <>
+            <Text style={styles.guideText}>{t('account.signedInAs', { email: auth.user.email ?? '' })}</Text>
+            <Text style={styles.guideText}>
+              {sync.lastSyncAt
+                ? t('account.lastSync', { time: formatDateTime(sync.lastSyncAt, lang) })
+                : t('account.neverSynced')}
+            </Text>
+            {pending && (
+              <Text style={styles.guideText}>
+                {hasPending
+                  ? t('account.waiting', { records: pending.records, points: pending.points, files: pending.files })
+                  : t('account.upToDate')}
+              </Text>
+            )}
+            {sync.lastSummary && sync.lastSummary.skippedLarge > 0 && (
+              <Text style={styles.guideText}>{t('account.skippedLarge', { n: sync.lastSummary.skippedLarge })}</Text>
+            )}
+            {sync.lastSummary && sync.lastSummary.errors.length > 0 && (
+              <Text style={styles.error}>{t('account.syncProblem', { message: sync.lastSummary.errors[0] })}</Text>
+            )}
+            <Button
+              label={sync.syncing ? t('account.syncing') : t('account.syncNow')}
+              onPress={sync.syncNow}
+              loading={sync.syncing}
+            />
+            <Button label={t('account.signOut')} variant="secondary" onPress={auth.signOut} />
+            <Text style={styles.note}>{t('account.signOutNote')}</Text>
+          </>
+        )}
+      </Card>
+
       <Text style={styles.section}>{t('settings.language')}</Text>
       <Card>
         {LANGUAGES.map((l) => (
@@ -86,5 +147,7 @@ const styles = StyleSheet.create({
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
   guide: { gap: 8 },
   guideText: { fontSize: 14, color: colors.ink, lineHeight: 20 },
+  error: { fontSize: 13, color: colors.danger, lineHeight: 18 },
+  note: { fontSize: 12, color: colors.muted },
   about: { textAlign: 'center', color: colors.muted, fontSize: 12, marginTop: 20 },
 });

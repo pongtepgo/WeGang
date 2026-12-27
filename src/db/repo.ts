@@ -45,7 +45,7 @@ export async function getTrip(db: SQLiteDatabase, id: number): Promise<Trip | nu
 export async function createTrip(db: SQLiteDatabase, name: string, note: string): Promise<number> {
   const now = Date.now();
   const res = await db.runAsync(
-    'INSERT INTO trips (name, note, created_at, updated_at) VALUES (?, ?, ?, ?)',
+    `INSERT INTO trips (uuid, name, note, created_at, updated_at) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?)`,
     name,
     note,
     now,
@@ -56,6 +56,19 @@ export async function createTrip(db: SQLiteDatabase, name: string, note: string)
 
 export async function deleteTrip(db: SQLiteDatabase, id: number) {
   await db.withTransactionAsync(async () => {
+    // Queue server-side deletes first: the server cascades rows, but stored files need their own delete.
+    const trip = await db.getFirstAsync<{ uuid: string; on_server: number }>(
+      'SELECT uuid, on_server FROM trips WHERE id = ?',
+      id
+    );
+    if (trip?.on_server) {
+      await db.runAsync(
+        `INSERT INTO pending_deletes (kind, uuid, remote_path)
+         SELECT 'media', uuid, remote_path FROM media WHERE trip_id = ? AND remote_path IS NOT NULL`,
+        id
+      );
+      await db.runAsync("INSERT INTO pending_deletes (kind, uuid) VALUES ('trip', ?)", trip.uuid);
+    }
     await db.runAsync('DELETE FROM track_points WHERE trip_id = ?', id);
     await db.runAsync('DELETE FROM pois WHERE trip_id = ?', id);
     await db.runAsync('DELETE FROM media WHERE trip_id = ?', id);
@@ -86,7 +99,7 @@ export async function createPoi(
   poi: { tripId: number; title: string; note: string; lat: number; lng: number }
 ): Promise<number> {
   const res = await db.runAsync(
-    'INSERT INTO pois (trip_id, title, note, lat, lng, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    `INSERT INTO pois (uuid, trip_id, title, note, lat, lng, created_at) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?)`,
     poi.tripId,
     poi.title,
     poi.note,
@@ -102,11 +115,21 @@ export async function updatePoi(
   id: number,
   poi: { title: string; note: string; lat: number; lng: number }
 ) {
-  await db.runAsync('UPDATE pois SET title = ?, note = ?, lat = ?, lng = ? WHERE id = ?', poi.title, poi.note, poi.lat, poi.lng, id);
+  await db.runAsync(
+    'UPDATE pois SET title = ?, note = ?, lat = ?, lng = ?, dirty = 1 WHERE id = ?',
+    poi.title,
+    poi.note,
+    poi.lat,
+    poi.lng,
+    id
+  );
 }
 
 export async function deletePoi(db: SQLiteDatabase, id: number) {
-  await db.runAsync('DELETE FROM pois WHERE id = ?', id);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("INSERT INTO pending_deletes (kind, uuid) SELECT 'poi', uuid FROM pois WHERE id = ? AND on_server = 1", id);
+    await db.runAsync('DELETE FROM pois WHERE id = ?', id);
+  });
 }
 
 // ─── media ─────────────────────────────────────────────────────────────────
@@ -131,7 +154,7 @@ export async function createMedia(
   }
 ): Promise<number> {
   const res = await db.runAsync(
-    'INSERT INTO media (trip_id, kind, path, lat, lng, taken_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    `INSERT INTO media (uuid, trip_id, kind, path, lat, lng, taken_at, duration_ms) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?, ?)`,
     m.tripId,
     m.kind,
     m.path,
@@ -144,11 +167,17 @@ export async function createMedia(
 }
 
 export async function updateMediaCaption(db: SQLiteDatabase, id: number, caption: string) {
-  await db.runAsync('UPDATE media SET caption = ? WHERE id = ?', caption, id);
+  await db.runAsync('UPDATE media SET caption = ?, dirty = 1 WHERE id = ?', caption, id);
 }
 
 export async function deleteMedia(db: SQLiteDatabase, id: number) {
   const media = await getMedia(db, id);
-  await db.runAsync('DELETE FROM media WHERE id = ?', id);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "INSERT INTO pending_deletes (kind, uuid, remote_path) SELECT 'media', uuid, remote_path FROM media WHERE id = ? AND on_server = 1",
+      id
+    );
+    await db.runAsync('DELETE FROM media WHERE id = ?', id);
+  });
   if (media) deleteMediaFile(media.path);
 }

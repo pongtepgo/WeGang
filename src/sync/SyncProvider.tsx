@@ -1,0 +1,108 @@
+import { useSQLiteContext } from 'expo-sqlite';
+import * as Network from 'expo-network';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import { useAuth } from '@/auth/AuthProvider';
+import { getKv, setKv } from '@/db/repo';
+import { supabase } from '@/lib/supabase';
+import { getPendingCounts, runSync, type PendingCounts, type SyncSummary } from './engine';
+
+type SyncValue = {
+  syncing: boolean;
+  step: string | null;
+  lastSyncAt: number | null;
+  lastSummary: SyncSummary | null;
+  pending: PendingCounts | null;
+  /** Runs a sync now (manual button). */
+  syncNow: () => Promise<void>;
+  /** Asks for a sync soon; skipped if one just ran. Safe to call often. */
+  requestSync: () => void;
+  refreshPending: () => Promise<void>;
+};
+
+const SyncContext = createContext<SyncValue | null>(null);
+const AUTO_MIN_INTERVAL_MS = 30_000;
+const KV_LAST_SYNC = 'sync.lastAt';
+
+export function SyncProvider({ children }: { children: ReactNode }) {
+  const db = useSQLiteContext();
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+
+  const [syncing, setSyncing] = useState(false);
+  const [step, setStep] = useState<string | null>(null);
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
+  const [lastSummary, setLastSummary] = useState<SyncSummary | null>(null);
+  const [pending, setPending] = useState<PendingCounts | null>(null);
+  const runningRef = useRef(false);
+  const lastAttemptRef = useRef(0);
+
+  const refreshPending = useCallback(async () => {
+    setPending(await getPendingCounts(db));
+  }, [db]);
+
+  const syncNow = useCallback(async () => {
+    if (!supabase || !userId || runningRef.current) return;
+    runningRef.current = true;
+    lastAttemptRef.current = Date.now();
+    setSyncing(true);
+    try {
+      const summary = await runSync(db, supabase, userId, setStep);
+      setLastSummary(summary);
+      if (summary.errors.length === 0) {
+        const now = Date.now();
+        setLastSyncAt(now);
+        await setKv(db, KV_LAST_SYNC, String(now));
+      }
+    } catch (e) {
+      setLastSummary({
+        deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0,
+        errors: [e instanceof Error ? e.message : String(e)],
+      });
+    } finally {
+      runningRef.current = false;
+      setStep(null);
+      setSyncing(false);
+      await refreshPending();
+    }
+  }, [db, userId, refreshPending]);
+
+  const requestSync = useCallback(() => {
+    if (Date.now() - lastAttemptRef.current < AUTO_MIN_INTERVAL_MS) return;
+    syncNow();
+  }, [syncNow]);
+
+  // Load the last successful sync time and pending counts once.
+  useEffect(() => {
+    getKv(db, KV_LAST_SYNC).then((v) => v && setLastSyncAt(Number(v)));
+    refreshPending();
+  }, [db, refreshPending]);
+
+  // Sync after signing in, when the app returns to the foreground, and when the network comes back.
+  useEffect(() => {
+    if (!userId) return;
+    requestSync();
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') requestSync();
+    });
+    const network = Network.addNetworkStateListener((state) => {
+      if (state.isConnected && state.isInternetReachable !== false) requestSync();
+    });
+    return () => {
+      appState.remove();
+      network.remove();
+    };
+  }, [userId, requestSync]);
+
+  const value = useMemo<SyncValue>(
+    () => ({ syncing, step, lastSyncAt, lastSummary, pending, syncNow, requestSync, refreshPending }),
+    [syncing, step, lastSyncAt, lastSummary, pending, syncNow, requestSync, refreshPending]
+  );
+  return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
+}
+
+export function useSync(): SyncValue {
+  const ctx = useContext(SyncContext);
+  if (!ctx) throw new Error('useSync must be used inside SyncProvider');
+  return ctx;
+}

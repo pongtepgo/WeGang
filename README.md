@@ -43,13 +43,30 @@ Xiaomi aggressively stops background apps. On the phone: enable **Autostart** fo
 set battery saver to **No restrictions**, allow location **all the time**, and lock the app in
 the recent-apps screen. The same guide is shown inside the app under Settings.
 
+## Cloud backup (Phase 2)
+
+One-way backup of each user's trips to Supabase (Postgres + Storage). The app stays offline-first:
+everything is written to the local SQLite database first and uploaded later.
+
+1. Create a Supabase project and run `supabase/migrations/*.sql` in the SQL editor
+   (tables, Row Level Security, private `media` bucket with a 50 MB per-file limit).
+2. Enable the Google provider (Authentication → Providers) and add `wegang://**` to the redirect URLs.
+3. Put `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env`
+   (and in EAS environment variables for builds).
+4. Adding native modules (`expo-web-browser`, `expo-secure-store`, `expo-network`) requires a new development build.
+
+Without these variables the app runs normally and the backup section in Settings is hidden behind a notice.
+
 ## Project layout
 
 ```
 src/app/        Expo Router screens (trip list, trip detail, place form, media viewer, settings)
 src/db/         SQLite schema + repository functions
 src/location/   Background tracking task, recording controller, presets
-src/lib/        GPX, geo maths, EXIF parsing, media file handling
+src/lib/        GPX, geo maths, EXIF parsing, media file handling, Supabase client
+src/auth/       Google sign-in (Supabase OAuth) provider
+src/sync/       One-way backup engine and provider
+supabase/       SQL migrations for the backend
 src/i18n/       Thai / English strings and provider
 ```
 

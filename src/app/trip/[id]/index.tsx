@@ -17,6 +17,7 @@ import { resolveMediaUri } from '@/lib/media-files';
 import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/presets';
 import type { ActiveRecording } from '@/location/store';
 import { getRecordingState, startRecording, stopRecording } from '@/location/tracking';
+import { useSync } from '@/sync/SyncProvider';
 import { colors, radius } from '@/theme';
 
 type TimelineItem = {
@@ -36,6 +37,7 @@ export default function TripScreen() {
   const router = useRouter();
   const { t, lang } = useI18n();
   const { height } = useWindowDimensions();
+  const { requestSync } = useSync();
   const mapRef = useRef<MapView>(null);
 
   const [trip, setTrip] = useState<Trip | null>(null);
@@ -151,6 +153,7 @@ export default function TripScreen() {
     try {
       if (recordingThisTrip) {
         await stopRecording();
+        requestSync();
       } else {
         const stored = await getKv(db, KV_QUALITY);
         const preset: QualityPreset =
@@ -185,7 +188,10 @@ export default function TripScreen() {
         const result = await addMediaToTrip(db, tripId, kind, source);
         if (result.error === 'camera-denied') alertWithSettings(t('perm.cameraDenied'));
         else if (result.error === 'library-denied') alertWithSettings(t('perm.libraryDenied'));
-        else if (result.withoutLocation > 0) Alert.alert(t('trip.mediaNoGps', { n: result.withoutLocation }));
+        else {
+          if (result.added > 0) requestSync();
+          if (result.withoutLocation > 0) Alert.alert(t('trip.mediaNoGps', { n: result.withoutLocation }));
+        }
       } catch {
         Alert.alert(t('common.error'));
       } finally {

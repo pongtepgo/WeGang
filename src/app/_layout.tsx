@@ -3,8 +3,10 @@ import '@/location/task';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
+import { AuthProvider } from '@/auth/AuthProvider';
 import { DB_NAME, migrateDb } from '@/db/schema';
 import { I18nProvider, useI18n } from '@/i18n';
+import { SyncProvider } from '@/sync/SyncProvider';
 import { colors } from '@/theme';
 
 function RootStack() {
@@ -24,6 +26,7 @@ function RootStack() {
       <Stack.Screen name="trip/[id]/index" options={{ title: '' }} />
       <Stack.Screen name="trip/[id]/poi" options={{ title: t('poi.titleNew'), presentation: 'modal' }} />
       <Stack.Screen name="trip/[id]/media/[mediaId]" options={{ title: '' }} />
+      <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
     </Stack>
   );
 }
@@ -32,8 +35,12 @@ export default function RootLayout() {
   return (
     <SQLiteProvider databaseName={DB_NAME} onInit={migrateDb}>
       <I18nProvider>
-        <StatusBar style="dark" />
-        <RootStack />
+        <AuthProvider>
+          <SyncProvider>
+            <StatusBar style="dark" />
+            <RootStack />
+          </SyncProvider>
+        </AuthProvider>
       </I18nProvider>
     </SQLiteProvider>
   );

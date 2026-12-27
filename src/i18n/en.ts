@@ -83,7 +83,7 @@ export const en = {
   'settings.battery.step2': 'Settings → Apps → Manage apps → WeGang → Battery saver: choose “No restrictions”.',
   'settings.battery.step3': 'Location permission: choose “Allow all the time”.',
   'settings.battery.step4': 'Open the recent apps screen and lock WeGang (pull down or long-press its card, tap the lock).',
-  'settings.about': 'WeGang · Phase 1 (single-user, data stays on this device)',
+  'settings.about': 'WeGang · Phase 2 (solo trips, optional cloud backup)',
 
   'perm.locationDenied': 'Location permission is required to record your route.',
   'perm.backgroundDenied':
@@ -91,6 +91,23 @@ export const en = {
   'perm.cameraDenied': 'Camera permission is required.',
   'perm.libraryDenied': 'Photo library permission is required.',
   'perm.openSettings': 'Open settings',
+
+  'account.title': 'Account & backup',
+  'account.notConfigured': 'Cloud backup is not set up in this build.',
+  'account.signedOut': 'Sign in to back up your trips to the cloud. The app keeps working offline.',
+  'account.signInGoogle': 'Sign in with Google',
+  'account.signInFailed': 'Sign-in failed. Please try again.',
+  'account.signedInAs': 'Signed in as {email}',
+  'account.signOut': 'Sign out',
+  'account.signOutNote': 'Your trips stay on this device after you sign out.',
+  'account.syncNow': 'Back up now',
+  'account.syncing': 'Backing up…',
+  'account.lastSync': 'Last backup: {time}',
+  'account.neverSynced': 'Not backed up yet',
+  'account.upToDate': 'Everything is backed up.',
+  'account.waiting': 'Waiting to back up: {records} items, {points} route points, {files} files',
+  'account.skippedLarge': '{n} file(s) over 50 MB were kept on this device only.',
+  'account.syncProblem': 'Backup problem: {message}',
 
   'tracking.notificationTitle': 'WeGang is recording your trip',
   'tracking.notificationBody': 'Tap to open the trip.',

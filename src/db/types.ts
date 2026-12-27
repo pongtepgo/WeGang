@@ -1,4 +1,14 @@
-export type Trip = {
+/** Sync bookkeeping shared by rows that are backed up to the server. */
+export type SyncFields = {
+  /** Shared id with the server (32 hex chars). */
+  uuid: string;
+  /** 1 = changed locally, needs to be pushed. */
+  dirty: number;
+  /** 1 = the row already exists on the server. */
+  on_server: number;
+};
+
+export type Trip = SyncFields & {
   id: number;
   name: string;
   note: string;
@@ -16,9 +26,11 @@ export type TrackPoint = {
   accuracy: number | null;
   speed: number | null;
   ts: number;
+  /** 1 = uploaded to the server. */
+  synced: number;
 };
 
-export type Poi = {
+export type Poi = SyncFields & {
   id: number;
   trip_id: number;
   title: string;
@@ -30,7 +42,7 @@ export type Poi = {
 
 export type MediaKind = 'photo' | 'video';
 
-export type Media = {
+export type Media = SyncFields & {
   id: number;
   trip_id: number;
   kind: MediaKind;
@@ -41,6 +53,8 @@ export type Media = {
   taken_at: number;
   caption: string;
   duration_ms: number | null;
+  /** Object path in the Storage bucket once the file is uploaded. */
+  remote_path: string | null;
 };
 
 export type TripSummary = Trip & {

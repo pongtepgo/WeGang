@@ -61,7 +61,9 @@
           "cameraPermission": "WeGang needs the camera to take trip photos and videos. / WeGang ต้องใช้กล้องเพื่อถ่ายรูปและวิดีโอระหว่างทริป",
           "microphonePermission": "WeGang needs the microphone to record video sound. / WeGang ต้องใช้ไมโครโฟนเพื่ออัดเสียงในวิดีโอ"
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-web-browser"
     ],
     "scheme": "wegang",
     "experiments": {

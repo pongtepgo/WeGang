@@ -85,7 +85,7 @@ export const th: Record<StringKey, string> = {
   'settings.battery.step2': 'ตั้งค่า → แอป → จัดการแอป → WeGang → ตัวประหยัดแบต: เลือก “ไม่มีข้อจำกัด”',
   'settings.battery.step3': 'สิทธิ์ตำแหน่ง: เลือก “อนุญาตตลอดเวลา”',
   'settings.battery.step4': 'เปิดหน้าแอปล่าสุด แล้วล็อกการ์ด WeGang (ดึงลงหรือกดค้างที่การ์ด แล้วแตะรูปกุญแจ)',
-  'settings.about': 'WeGang · เฟส 1 (ใช้คนเดียว ข้อมูลเก็บในเครื่อง)',
+  'settings.about': 'WeGang · เฟส 2 (ทริปส่วนตัว สำรองข้อมูลบนคลาวด์ได้)',
 
   'perm.locationDenied': 'ต้องอนุญาตการเข้าถึงตำแหน่งเพื่อบันทึกเส้นทาง',
   'perm.backgroundDenied':
@@ -93,6 +93,23 @@ export const th: Record<StringKey, string> = {
   'perm.cameraDenied': 'ต้องอนุญาตการใช้กล้อง',
   'perm.libraryDenied': 'ต้องอนุญาตการเข้าถึงคลังรูปภาพ',
   'perm.openSettings': 'เปิดการตั้งค่า',
+
+  'account.title': 'บัญชีและการสำรองข้อมูล',
+  'account.notConfigured': 'แอปรุ่นนี้ยังไม่ได้ตั้งค่าการสำรองข้อมูลบนคลาวด์',
+  'account.signedOut': 'ล็อกอินเพื่อสำรองทริปขึ้นคลาวด์ แอปยังใช้งานแบบออฟไลน์ได้ตามปกติ',
+  'account.signInGoogle': 'ล็อกอินด้วย Google',
+  'account.signInFailed': 'ล็อกอินไม่สำเร็จ กรุณาลองอีกครั้ง',
+  'account.signedInAs': 'ล็อกอินเป็น {email}',
+  'account.signOut': 'ออกจากระบบ',
+  'account.signOutNote': 'ทริปของคุณยังอยู่ในเครื่องนี้หลังออกจากระบบ',
+  'account.syncNow': 'สำรองข้อมูลตอนนี้',
+  'account.syncing': 'กำลังสำรองข้อมูล…',
+  'account.lastSync': 'สำรองล่าสุด: {time}',
+  'account.neverSynced': 'ยังไม่เคยสำรองข้อมูล',
+  'account.upToDate': 'สำรองข้อมูลครบแล้ว',
+  'account.waiting': 'รอสำรอง: {records} รายการ, {points} จุดเส้นทาง, {files} ไฟล์',
+  'account.skippedLarge': '{n} ไฟล์ที่ใหญ่เกิน 50 MB เก็บไว้ในเครื่องนี้เท่านั้น',
+  'account.syncProblem': 'การสำรองข้อมูลมีปัญหา: {message}',
 
   'tracking.notificationTitle': 'WeGang กำลังบันทึกทริปของคุณ',
   'tracking.notificationBody': 'แตะเพื่อเปิดทริป',

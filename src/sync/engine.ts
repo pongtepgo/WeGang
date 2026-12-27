@@ -1,0 +1,323 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { File, Paths } from 'expo-file-system';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import type { Media, Poi, TrackPoint, Trip } from '@/db/types';
+import { MAX_UPLOAD_BYTES, STORAGE_BUCKET } from '@/lib/supabase';
+
+export type SyncSummary = {
+  deletesApplied: number;
+  trips: number;
+  pois: number;
+  points: number;
+  files: number;
+  mediaRows: number;
+  /** Files left on the device because they exceed the upload size limit. */
+  skippedLarge: number;
+  errors: string[];
+};
+
+export type PendingCounts = {
+  records: number;
+  points: number;
+  files: number;
+  deletes: number;
+};
+
+const iso = (ms: number) => new Date(ms).toISOString();
+const POINT_BATCH = 500;
+const ROW_BATCH = 200;
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.3gp': 'video/3gpp',
+  '.webm': 'video/webm',
+};
+
+function contentTypeFor(path: string, kind: 'photo' | 'video'): string {
+  const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
+  return MIME_BY_EXT[ext] ?? (kind === 'photo' ? 'image/jpeg' : 'video/mp4');
+}
+
+function errorMessage(e: unknown): string {
+  if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
+  return String(e);
+}
+
+function isNetworkError(e: unknown): boolean {
+  return /network request failed|failed to fetch|network error|timed out/i.test(errorMessage(e));
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+const placeholders = (n: number) => Array(n).fill('?').join(',');
+
+/**
+ * Backups are tied to one account. If the signed-in account differs from the one this device last
+ * synced with, mark everything as not yet uploaded so it goes to the new account.
+ */
+export async function ensureSyncOwner(db: SQLiteDatabase, userId: string) {
+  const row = await db.getFirstAsync<{ value: string | null }>("SELECT value FROM kv WHERE key = 'sync.userId'");
+  const previous = row?.value ?? null;
+  if (previous === userId) return;
+  await db.withTransactionAsync(async () => {
+    if (previous !== null) {
+      await db.execAsync(`
+        UPDATE trips SET dirty = 1, on_server = 0;
+        UPDATE pois SET dirty = 1, on_server = 0;
+        UPDATE media SET dirty = 1, on_server = 0, remote_path = NULL;
+        UPDATE track_points SET synced = 0;
+        DELETE FROM pending_deletes;
+      `);
+    }
+    await db.runAsync("INSERT OR REPLACE INTO kv (key, value) VALUES ('sync.userId', ?)", userId);
+  });
+}
+
+export async function getPendingCounts(db: SQLiteDatabase): Promise<PendingCounts> {
+  const row = await db.getFirstAsync<PendingCounts>(`
+    SELECT
+      (SELECT COUNT(*) FROM trips WHERE dirty > 0) +
+      (SELECT COUNT(*) FROM pois WHERE dirty > 0) +
+      (SELECT COUNT(*) FROM media WHERE dirty > 0) AS records,
+      (SELECT COUNT(*) FROM track_points WHERE synced = 0) AS points,
+      (SELECT COUNT(*) FROM media WHERE remote_path IS NULL) AS files,
+      (SELECT COUNT(*) FROM pending_deletes) AS deletes
+  `);
+  return row ?? { records: 0, points: 0, files: 0, deletes: 0 };
+}
+
+export async function runSync(
+  db: SQLiteDatabase,
+  client: SupabaseClient,
+  userId: string,
+  onStep?: (step: 'deletes' | 'trips' | 'places' | 'points' | 'files' | 'media') => void
+): Promise<SyncSummary> {
+  const summary: SyncSummary = {
+    deletesApplied: 0,
+    trips: 0,
+    pois: 0,
+    points: 0,
+    files: 0,
+    mediaRows: 0,
+    skippedLarge: 0,
+    errors: [],
+  };
+
+  await ensureSyncOwner(db, userId);
+  // A previous run may have been interrupted while rows were marked "in flight" (dirty = 2).
+  await db.execAsync('UPDATE trips SET dirty = 1 WHERE dirty = 2; UPDATE pois SET dirty = 1 WHERE dirty = 2; UPDATE media SET dirty = 1 WHERE dirty = 2;');
+
+  const steps: [Parameters<NonNullable<typeof onStep>>[0], () => Promise<void>][] = [
+    ['deletes', () => applyDeletes(db, client, summary)],
+    ['trips', () => pushTrips(db, client, summary)],
+    ['places', () => pushPois(db, client, summary)],
+    ['points', () => pushPoints(db, client, summary)],
+    ['files', () => uploadFiles(db, client, userId, summary)],
+    ['media', () => pushMedia(db, client, summary)],
+  ];
+
+  for (const [name, run] of steps) {
+    onStep?.(name);
+    try {
+      await run();
+    } catch (e) {
+      summary.errors.push(`${name}: ${errorMessage(e)}`);
+      // No point trying the remaining steps while offline.
+      if (isNetworkError(e)) break;
+    }
+  }
+  return summary;
+}
+
+// ─── deletes ───────────────────────────────────────────────────────────────
+async function applyDeletes(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
+  const rows = await db.getAllAsync<{ id: number; kind: 'trip' | 'poi' | 'media'; uuid: string; remote_path: string | null }>(
+    'SELECT id, kind, uuid, remote_path FROM pending_deletes ORDER BY id'
+  );
+  for (const row of rows) {
+    if (row.kind === 'media' && row.remote_path) {
+      const { error } = await client.storage.from(STORAGE_BUCKET).remove([row.remote_path]);
+      if (error) throw error;
+    }
+    const table = row.kind === 'trip' ? 'trips' : row.kind === 'poi' ? 'pois' : 'media';
+    const { error } = await client.from(table).delete().eq('id', row.uuid);
+    if (error) throw error;
+    await db.runAsync('DELETE FROM pending_deletes WHERE id = ?', row.id);
+    summary.deletesApplied++;
+  }
+}
+
+// ─── records ───────────────────────────────────────────────────────────────
+/** Marks changed rows as in flight (2) so edits made while syncing stay dirty (1). */
+async function claim(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media', where = '1 = 1') {
+  await db.runAsync(`UPDATE ${table} SET dirty = 2 WHERE dirty = 1 AND ${where}`);
+}
+
+async function finish(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media', ids: number[]) {
+  for (const batch of chunk(ids, 400)) {
+    await db.runAsync(`UPDATE ${table} SET dirty = 0, on_server = 1 WHERE dirty = 2 AND id IN (${placeholders(batch.length)})`, batch);
+  }
+}
+
+async function release(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media') {
+  await db.runAsync(`UPDATE ${table} SET dirty = 1 WHERE dirty = 2`);
+}
+
+async function pushTrips(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
+  await claim(db, 'trips');
+  const rows = await db.getAllAsync<Trip>('SELECT * FROM trips WHERE dirty = 2');
+  try {
+    for (const batch of chunk(rows, ROW_BATCH)) {
+      const { error } = await client.from('trips').upsert(
+        batch.map((t) => ({
+          id: t.uuid,
+          name: t.name,
+          note: t.note,
+          created_at: iso(t.created_at),
+          updated_at: new Date().toISOString(),
+        }))
+      );
+      if (error) throw error;
+      await finish(db, 'trips', batch.map((t) => t.id));
+      summary.trips += batch.length;
+    }
+  } finally {
+    await release(db, 'trips');
+  }
+}
+
+async function pushPois(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
+  await claim(db, 'pois', 'trip_id IN (SELECT id FROM trips WHERE on_server = 1)');
+  const rows = await db.getAllAsync<Poi & { trip_uuid: string }>(
+    'SELECT p.*, t.uuid AS trip_uuid FROM pois p JOIN trips t ON t.id = p.trip_id WHERE p.dirty = 2'
+  );
+  try {
+    for (const batch of chunk(rows, ROW_BATCH)) {
+      const { error } = await client.from('pois').upsert(
+        batch.map((p) => ({
+          id: p.uuid,
+          trip_id: p.trip_uuid,
+          title: p.title,
+          note: p.note,
+          lat: p.lat,
+          lng: p.lng,
+          created_at: iso(p.created_at),
+          updated_at: new Date().toISOString(),
+        }))
+      );
+      if (error) throw error;
+      await finish(db, 'pois', batch.map((p) => p.id));
+      summary.pois += batch.length;
+    }
+  } finally {
+    await release(db, 'pois');
+  }
+}
+
+// ─── track points ──────────────────────────────────────────────────────────
+async function pushPoints(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
+  const trips = await db.getAllAsync<{ id: number; uuid: string }>('SELECT id, uuid FROM trips WHERE on_server = 1');
+  for (const trip of trips) {
+    for (;;) {
+      const points = await db.getAllAsync<TrackPoint>(
+        'SELECT * FROM track_points WHERE trip_id = ? AND synced = 0 ORDER BY id LIMIT ?',
+        trip.id,
+        POINT_BATCH
+      );
+      if (points.length === 0) break;
+
+      // The server key is (trip, session, time); a batch must not contain the same key twice.
+      const unique = new Map<string, TrackPoint>();
+      for (const p of points) unique.set(`${p.session}:${p.ts}`, p);
+
+      const { error } = await client.from('track_points').upsert(
+        [...unique.values()].map((p) => ({
+          trip_id: trip.uuid,
+          session: p.session,
+          ts: iso(p.ts),
+          lat: p.lat,
+          lng: p.lng,
+          alt: p.alt,
+          accuracy: p.accuracy,
+          speed: p.speed,
+        })),
+        { onConflict: 'trip_id,session,ts' }
+      );
+      if (error) throw error;
+      await db.runAsync(`UPDATE track_points SET synced = 1 WHERE id IN (${placeholders(points.length)})`, points.map((p) => p.id));
+      summary.points += points.length;
+    }
+  }
+}
+
+// ─── media ─────────────────────────────────────────────────────────────────
+async function uploadFiles(db: SQLiteDatabase, client: SupabaseClient, userId: string, summary: SyncSummary) {
+  const rows = await db.getAllAsync<Media & { trip_uuid: string }>(
+    `SELECT m.*, t.uuid AS trip_uuid FROM media m JOIN trips t ON t.id = m.trip_id
+     WHERE m.remote_path IS NULL AND t.on_server = 1`
+  );
+  for (const m of rows) {
+    const file = new File(Paths.document, m.path);
+    if (!file.exists) continue;
+    if ((file.size ?? 0) > MAX_UPLOAD_BYTES) {
+      summary.skippedLarge++;
+      continue;
+    }
+    const ext = m.path.slice(m.path.lastIndexOf('.'));
+    const remotePath = `${userId}/${m.trip_uuid}/${m.uuid}${ext}`;
+    const bytes = await file.bytes();
+    const { error } = await client.storage.from(STORAGE_BUCKET).upload(remotePath, bytes, {
+      contentType: contentTypeFor(m.path, m.kind),
+      upsert: true,
+    });
+    if (error) throw error;
+    await db.runAsync('UPDATE media SET remote_path = ?, dirty = 1 WHERE id = ?', remotePath, m.id);
+    summary.files++;
+  }
+}
+
+async function pushMedia(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
+  await claim(db, 'media', 'trip_id IN (SELECT id FROM trips WHERE on_server = 1)');
+  const rows = await db.getAllAsync<Media & { trip_uuid: string }>(
+    'SELECT m.*, t.uuid AS trip_uuid FROM media m JOIN trips t ON t.id = m.trip_id WHERE m.dirty = 2'
+  );
+  try {
+    for (const batch of chunk(rows, ROW_BATCH)) {
+      const { error } = await client.from('media').upsert(
+        batch.map((m) => {
+          const file = new File(Paths.document, m.path);
+          return {
+            id: m.uuid,
+            trip_id: m.trip_uuid,
+            kind: m.kind,
+            storage_path: m.remote_path,
+            lat: m.lat,
+            lng: m.lng,
+            taken_at: iso(m.taken_at),
+            caption: m.caption,
+            duration_ms: m.duration_ms === null ? null : Math.round(m.duration_ms),
+            size_bytes: file.exists ? file.size : null,
+            updated_at: new Date().toISOString(),
+          };
+        })
+      );
+      if (error) throw error;
+      await finish(db, 'media', batch.map((m) => m.id));
+      summary.mediaRows += batch.length;
+    }
+  } finally {
+    await release(db, 'media');
+  }
+}
