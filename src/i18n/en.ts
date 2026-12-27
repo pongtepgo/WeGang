@@ -108,6 +108,12 @@ export const en = {
   'account.waiting': 'Waiting to back up: {records} items, {points} route points, {files} files',
   'account.skippedLarge': '{n} file(s) over 50 MB were kept on this device only.',
   'account.syncProblem': 'Backup problem: {message}',
+  'account.restore': 'Restore from cloud',
+  'account.restoring': 'Restoring…',
+  'account.restoreHint': 'Bring back trips that are backed up but missing on this device, for example after reinstalling the app.',
+  'account.restoreDone': 'Restored {trips} trip(s), {points} route points and {files} file(s).',
+  'account.restoreNothing': 'Nothing to restore. All backed-up trips are already on this device.',
+  'account.restoreProblem': 'Restore problem: {message}',
 
   'tracking.notificationTitle': 'WeGang is recording your trip',
   'tracking.notificationBody': 'Tap to open the trip.',

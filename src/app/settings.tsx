@@ -55,6 +55,18 @@ export default function SettingsScreen() {
     }
   }
 
+  async function restore() {
+    const result = await sync.restoreNow();
+    if (!result) return;
+    if (result.errors.length > 0) {
+      Alert.alert(t('account.restoreProblem', { message: result.errors[0] }));
+    } else if (result.trips === 0 && result.files === 0) {
+      Alert.alert(t('account.restoreNothing'));
+    } else {
+      Alert.alert(t('account.restoreDone', { trips: result.trips, points: result.points, files: result.files }));
+    }
+  }
+
   const pending = sync.pending;
   const hasPending = !!pending && pending.records + pending.points + pending.deletes > 0;
 
@@ -91,10 +103,12 @@ export default function SettingsScreen() {
               <Text style={styles.error}>{t('account.syncProblem', { message: sync.lastSummary.errors[0] })}</Text>
             )}
             <Button
-              label={sync.syncing ? t('account.syncing') : t('account.syncNow')}
+              label={sync.syncing && !sync.step?.startsWith('restore') ? t('account.syncing') : t('account.syncNow')}
               onPress={sync.syncNow}
               loading={sync.syncing}
             />
+            <Button label={sync.step?.startsWith('restore') ? t('account.restoring') : t('account.restore')} variant="secondary" onPress={restore} disabled={sync.syncing} />
+            <Text style={styles.note}>{t('account.restoreHint')}</Text>
             <Button label={t('account.signOut')} variant="secondary" onPress={auth.signOut} />
             <Text style={styles.note}>{t('account.signOutNote')}</Text>
           </>

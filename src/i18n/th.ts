@@ -110,6 +110,12 @@ export const th: Record<StringKey, string> = {
   'account.waiting': 'รอสำรอง: {records} รายการ, {points} จุดเส้นทาง, {files} ไฟล์',
   'account.skippedLarge': '{n} ไฟล์ที่ใหญ่เกิน 50 MB เก็บไว้ในเครื่องนี้เท่านั้น',
   'account.syncProblem': 'การสำรองข้อมูลมีปัญหา: {message}',
+  'account.restore': 'กู้คืนจากคลาวด์',
+  'account.restoring': 'กำลังกู้คืน…',
+  'account.restoreHint': 'ดึงทริปที่สำรองไว้แต่ไม่มีในเครื่องนี้กลับมา เช่น หลังติดตั้งแอปใหม่',
+  'account.restoreDone': 'กู้คืนแล้ว {trips} ทริป, {points} จุดเส้นทาง และ {files} ไฟล์',
+  'account.restoreNothing': 'ไม่มีอะไรให้กู้คืน ทริปที่สำรองไว้อยู่ในเครื่องนี้ครบแล้ว',
+  'account.restoreProblem': 'การกู้คืนมีปัญหา: {message}',
 
   'tracking.notificationTitle': 'WeGang กำลังบันทึกทริปของคุณ',
   'tracking.notificationBody': 'แตะเพื่อเปิดทริป',

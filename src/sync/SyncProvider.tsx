@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { getKv, setKv } from '@/db/repo';
 import { supabase } from '@/lib/supabase';
 import { getPendingCounts, runSync, type PendingCounts, type SyncSummary } from './engine';
+import { restoreFromCloud, type RestoreSummary } from './restore';
 
 type SyncValue = {
   syncing: boolean;
@@ -15,6 +16,8 @@ type SyncValue = {
   pending: PendingCounts | null;
   /** Runs a sync now (manual button). */
   syncNow: () => Promise<void>;
+  /** Downloads backed-up trips that are missing on this device. Returns null if nothing could run. */
+  restoreNow: () => Promise<RestoreSummary | null>;
   /** Asks for a sync soon; skipped if one just ran. Safe to call often. */
   requestSync: () => void;
   refreshPending: () => Promise<void>;
@@ -67,6 +70,22 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, [db, userId, refreshPending]);
 
+  const restoreNow = useCallback(async (): Promise<RestoreSummary | null> => {
+    if (!supabase || !userId || runningRef.current) return null;
+    runningRef.current = true;
+    setSyncing(true);
+    try {
+      return await restoreFromCloud(db, supabase, userId, setStep);
+    } catch (e) {
+      return { trips: 0, pois: 0, media: 0, points: 0, files: 0, errors: [e instanceof Error ? e.message : String(e)] };
+    } finally {
+      runningRef.current = false;
+      setStep(null);
+      setSyncing(false);
+      await refreshPending();
+    }
+  }, [db, userId, refreshPending]);
+
   const requestSync = useCallback(() => {
     if (Date.now() - lastAttemptRef.current < AUTO_MIN_INTERVAL_MS) return;
     syncNow();
@@ -95,8 +114,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [userId, requestSync]);
 
   const value = useMemo<SyncValue>(
-    () => ({ syncing, step, lastSyncAt, lastSummary, pending, syncNow, requestSync, refreshPending }),
-    [syncing, step, lastSyncAt, lastSummary, pending, syncNow, requestSync, refreshPending]
+    () => ({ syncing, step, lastSyncAt, lastSummary, pending, syncNow, restoreNow, requestSync, refreshPending }),
+    [syncing, step, lastSyncAt, lastSummary, pending, syncNow, restoreNow, requestSync, refreshPending]
   );
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }
