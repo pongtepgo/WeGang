@@ -21,6 +21,7 @@ class FakeDb {
 
 const A = 'aaaaaaaa-0000-0000-0000-00000000000a', B = 'bbbbbbbb-0000-0000-0000-00000000000b', C = 'cccccccc-0000-0000-0000-00000000000c';
 const hex = (id) => id.replace(/-/g, '');
+const norm = hex;
 let passed = 0;
 const test = async (name, fn) => { try { File.failDownloads = null; await fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n    ', e.stack.split('\n').slice(0, 4).join('\n     ')); process.exitCode = 1; } };
 const newCloud = () => { const c = new Cloud(); c.addUser(A, 'Alice'); c.addUser(B, 'Bob'); c.addUser(C, 'Carol'); return c; };
@@ -190,6 +191,29 @@ await test('a solo trip is not treated as shared, and a network failure leaves t
   await sync(d, cloud, A); assert.equal(cloud.log.filter((l) => l[1] === 'pois' && l[0] === 'select').length, 0, 'no content pull for a solo trip');
   cloud.failNext = (w) => w === 'select:trips'; const r = await pull.pullSharedTrips(d, cloud.client(A), A); assert.ok(r.errors.length >= 1); cloud.failNext = null;
   assert.equal((await d.getFirstAsync('SELECT COUNT(*) AS n FROM track_points')).n, 5);
+});
+
+await test('a trip whose id already belongs to another account is uploaded as a new copy (data from an old account switch)', async () => {
+  const { cloud, da, tripUuid } = await aliceAndBob();
+  // Bob's phone holds a trip that was first uploaded under Alice's account: same id, local copy marked "not uploaded".
+  const db = new FakeDb(); const t = await repo.createTrip(db, 'Old phone trip', ''); await db.runAsync('UPDATE trips SET uuid = ? WHERE id = ?', tripUuid, t);
+  const p = await repo.createPoi(db, { tripId: t, title: 'Spot', note: '', lat: 1, lng: 1 }); await addPoints(db, t, 1, 20); await addMedia(db, t, 'p.jpg');
+  const r = await sync(db, cloud, C);
+  assert.deepEqual(r.s.errors, [], JSON.stringify(r.s.errors)); assert.equal(r.s.reidentified, 1);
+  const local = await db.getFirstAsync('SELECT * FROM trips'); assert.notEqual(local.uuid, tripUuid); assert.equal(local.on_server, 1); assert.equal(local.dirty, 0);
+  assert.ok(cloud.isOwner(C, local.uuid), 'Carol owns the new copy'); assert.ok(cloud.isOwner(A, tripUuid), "Alice's trip is untouched");
+  assert.equal(cloud.trips.size, 2); assert.equal([...cloud.pois.values()].filter((x) => x.title === 'Spot').length, 1);
+  assert.equal([...cloud.points.values()].filter((x) => norm(x.trip_id) === local.uuid).length, 20);
+  assert.equal((await engine.getPendingCounts(db)).records, 0);
+  const again = await sync(db, cloud, C); assert.equal(again.s.reidentified, 0); assert.deepEqual(again.s.errors, []);
+});
+
+await test('a permission failure on a trip I can see is reported, not "healed" into a duplicate', async () => {
+  const { cloud, db } = await aliceAndBob(); await sync(db, cloud, B);
+  // Pretend this trip, which Alice owns and Bob only belongs to, is marked as Bob's own and changed.
+  await db.runAsync('UPDATE trips SET owner_id = NULL, dirty = 1');
+  const r = await sync(db, cloud, B);
+  assert.equal(r.s.reidentified, 0); assert.ok(r.s.errors.some((e) => /row-level security/.test(e)), JSON.stringify(r.s.errors)); assert.equal(cloud.trips.size, 1);
 });
 
 console.log(`\n${passed} passed`);

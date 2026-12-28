@@ -162,9 +162,14 @@ export default function SettingsScreen() {
             {sync.lastSummary && sync.lastSummary.skippedLarge > 0 && (
               <Text style={styles.guideText}>{t('account.skippedLarge', { n: sync.lastSummary.skippedLarge })}</Text>
             )}
-            {sync.lastSummary && sync.lastSummary.errors.length > 0 && (
-              <Text style={styles.error}>{t('account.syncProblem', { message: sync.lastSummary.errors[0] })}</Text>
+            {sync.lastSummary && sync.lastSummary.reidentified > 0 && (
+              <Text style={styles.guideText}>{t('account.reidentified', { n: sync.lastSummary.reidentified })}</Text>
             )}
+            {sync.lastSummary?.errors.slice(0, 3).map((message) => (
+              <Text key={message} style={styles.error}>
+                {t('account.syncProblem', { message })}
+              </Text>
+            ))}
             <Button
               label={sync.syncing && !sync.step?.startsWith('restore') ? t('account.syncing') : t('account.syncNow')}
               onPress={sync.syncNow}

@@ -14,6 +14,8 @@ export type SyncSummary = {
   mediaRows: number;
   /** Files left on the device because they exceed the upload size limit. */
   skippedLarge: number;
+  /** Trips that belonged to another account on the server and were uploaded as new copies. */
+  reidentified: number;
   errors: string[];
 };
 
@@ -132,6 +134,7 @@ export async function runSync(
     files: 0,
     mediaRows: 0,
     skippedLarge: 0,
+    reidentified: 0,
     errors: [],
   };
 
@@ -201,23 +204,77 @@ async function release(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media') {
   await db.runAsync(`UPDATE ${table} SET dirty = 1 WHERE dirty = 2`);
 }
 
+const isRlsViolation = (e: { message?: string; code?: string }) => e.code === '42501' || /row-level security/i.test(e.message ?? '');
+
+const tripRow = (t: Pick<Trip, 'uuid' | 'name' | 'note' | 'created_at'>) => ({
+  id: t.uuid,
+  name: t.name,
+  note: t.note,
+  created_at: iso(t.created_at),
+  updated_at: new Date().toISOString(),
+});
+
+/**
+ * Gives a trip of mine (and everything I added to it) new ids and marks it as not yet uploaded.
+ * Used when the server already holds a trip with the same id that belongs to someone else, which
+ * happens when this phone's data was first uploaded under another account.
+ * Returns the trip's new uuid; the trip row is left "in flight" (dirty = 2) for the caller to finish.
+ */
+async function reidentifyTrip(db: SQLiteDatabase, tripId: number): Promise<string> {
+  const foreign = await db.getAllAsync<{ path: string }>('SELECT path FROM media WHERE trip_id = ? AND author_id IS NOT NULL', tripId);
+  foreign.forEach((m) => deleteMediaFile(m.path));
+  const fresh = await db.getFirstAsync<{ u: string }>('SELECT lower(hex(randomblob(16))) AS u');
+  const uuid = fresh!.u;
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE trips SET uuid = ?, on_server = 0, dirty = 2, pulled_at = NULL WHERE id = ?', uuid, tripId);
+    await db.runAsync('UPDATE pois SET uuid = lower(hex(randomblob(16))), on_server = 0, dirty = 1 WHERE trip_id = ? AND author_id IS NULL', tripId);
+    await db.runAsync(
+      'UPDATE media SET uuid = lower(hex(randomblob(16))), on_server = 0, dirty = 1, remote_path = NULL WHERE trip_id = ? AND author_id IS NULL',
+      tripId
+    );
+    await db.runAsync('UPDATE track_points SET synced = 0 WHERE trip_id = ? AND author_id IS NULL', tripId);
+    // What other people added, and the member list, belong to the other account's trip.
+    await db.runAsync('DELETE FROM pois WHERE trip_id = ? AND author_id IS NOT NULL', tripId);
+    await db.runAsync('DELETE FROM media WHERE trip_id = ? AND author_id IS NOT NULL', tripId);
+    await db.runAsync('DELETE FROM track_points WHERE trip_id = ? AND author_id IS NOT NULL', tripId);
+    await db.runAsync('DELETE FROM trip_members_local WHERE trip_id = ?', tripId);
+  });
+  return uuid;
+}
+
 async function pushTrips(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
   await claim(db, 'trips', 'owner_id IS NULL');
   const rows = await db.getAllAsync<Trip>('SELECT * FROM trips WHERE dirty = 2');
   try {
     for (const batch of chunk(rows, ROW_BATCH)) {
-      const { error } = await client.from('trips').upsert(
-        batch.map((t) => ({
-          id: t.uuid,
-          name: t.name,
-          note: t.note,
-          created_at: iso(t.created_at),
-          updated_at: new Date().toISOString(),
-        }))
-      );
-      if (error) throw error;
-      await finish(db, 'trips', batch.map((t) => t.id));
-      summary.trips += batch.length;
+      const { error } = await client.from('trips').upsert(batch.map(tripRow));
+      if (!error) {
+        await finish(db, 'trips', batch.map((t) => t.id));
+        summary.trips += batch.length;
+        continue;
+      }
+      if (!isRlsViolation(error)) throw error;
+
+      // At least one trip clashes with a trip that belongs to someone else. Go one by one.
+      for (const trip of batch) {
+        const single = await client.from('trips').upsert([tripRow(trip)]);
+        if (!single.error) {
+          await finish(db, 'trips', [trip.id]);
+          summary.trips++;
+          continue;
+        }
+        if (!isRlsViolation(single.error)) throw single.error;
+        // If I can see that trip it is not a stranger's, so this is a real permission problem: report it.
+        const visible = await client.from('trips').select('id').eq('id', trip.uuid);
+        if (visible.error) throw visible.error;
+        if ((visible.data?.length ?? 0) > 0) throw single.error;
+        const uuid = await reidentifyTrip(db, trip.id);
+        const retry = await client.from('trips').upsert([tripRow({ ...trip, uuid })]);
+        if (retry.error) throw retry.error;
+        await finish(db, 'trips', [trip.id]);
+        summary.trips++;
+        summary.reidentified++;
+      }
     }
   } finally {
     await release(db, 'trips');

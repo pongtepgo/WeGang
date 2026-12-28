@@ -117,6 +117,7 @@ export const th: Record<StringKey, string> = {
   'account.restoreDone': 'กู้คืนแล้ว {trips} ทริป, {points} จุดเส้นทาง และ {files} ไฟล์',
   'account.restoreNothing': 'ไม่มีอะไรให้กู้คืน ทริปที่สำรองไว้อยู่ในเครื่องนี้ครบแล้ว',
   'account.restoreProblem': 'การกู้คืนมีปัญหา: {message}',
+  'account.reidentified': 'ทริป {n} รายการในเครื่องนี้เป็นของอีกบัญชีหนึ่ง จึงถูกอัปโหลดเป็นสำเนาใหม่ของบัญชีนี้',
   'diag.button': 'ส่งข้อมูลวินิจฉัย',
   'diag.hint': 'สร้างรายงานข้อความสั้น ๆ (ไม่มีชื่อ อีเมล หรือพิกัด) เพื่อส่งให้ตรวจเมื่อมีอะไรไม่ทำงาน',
   'group.members': 'สมาชิก',
