@@ -48,6 +48,8 @@ const th = {
   'media.prev': 'ก่อนหน้า',
   'media.next': 'ถัดไป',
   'footer.made': 'สร้างด้วย WeGang',
+  'footer.privacy': 'นโยบายความเป็นส่วนตัว',
+  'footer.terms': 'ข้อกำหนดการใช้งาน',
 } as const;
 
 export type Key = keyof typeof th;
@@ -99,6 +101,8 @@ const en: Record<Key, string> = {
   'media.prev': 'Previous',
   'media.next': 'Next',
   'footer.made': 'Made with WeGang',
+  'footer.privacy': 'Privacy',
+  'footer.terms': 'Terms',
 };
 
 export type Lang = 'th' | 'en';

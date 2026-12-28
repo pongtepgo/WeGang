@@ -2,6 +2,7 @@ import { useSession } from './lib/auth';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { Link, usePath } from './lib/router';
 import { Home } from './pages/Home';
+import { Privacy, Terms } from './pages/Legal';
 import { MemberTrip } from './pages/MemberTrip';
 import { SharedTrip } from './pages/SharedTrip';
 
@@ -18,7 +19,11 @@ function Shell() {
         <button className="link" onClick={toggle}>{t('lang.switch')}</button>
       </nav>
       <main>
-        {shared ? (
+        {path === '/privacy' ? (
+          <Privacy />
+        ) : path === '/terms' ? (
+          <Terms />
+        ) : shared ? (
           <SharedTrip token={shared[1]} />
         ) : member ? (
           <MemberTrip tripId={member[1]} session={session} />
@@ -26,7 +31,9 @@ function Shell() {
           <Home session={session} />
         )}
       </main>
-      <footer className="muted">{t('footer.made')}</footer>
+      <footer className="muted">
+        {t('footer.made')} · <Link to="/privacy">{t('footer.privacy')}</Link> · <Link to="/terms">{t('footer.terms')}</Link>
+      </footer>
     </>
   );
 }
