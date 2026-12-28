@@ -78,18 +78,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await stopSharing({ optOut: false }).catch(() => undefined);
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return { ok: false, message: 'not_authenticated' };
-    const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-    const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-    const res = await fetch(`${url}/functions/v1/delete-account`, {
+    // Use the supabase client's own URL/key instead of process.env, which may be undefined at runtime.
+    const clientUrl = (supabase as unknown as { supabaseUrl: string }).supabaseUrl;
+    const clientKey = (supabase as unknown as { supabaseKey: string }).supabaseKey;
+    const res = await fetch(`${clientUrl}/functions/v1/delete-account`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${session.access_token}`, apikey: key ?? '' },
+      headers: { authorization: `Bearer ${session.access_token}`, apikey: clientKey ?? '' },
     });
     if (!res.ok) {
       let msg = `http ${res.status}`;
       try { const j = await res.json() as { message?: string; error?: string }; msg = j.message ?? j.error ?? msg; } catch { /* ignore */ }
       return { ok: false, message: msg };
     }
-    // Server-side deletion succeeded; wipe everything locally and sign out.
+    // Server-side deletion succeeded; clear the local session only.
     await supabase.auth.signOut({ scope: 'local' });
     return { ok: true };
   }, []);
