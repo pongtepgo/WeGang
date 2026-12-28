@@ -29,7 +29,7 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
       ] },
       { h: 'การลบข้อมูล', p: [
         'ลบทริปในแอปแล้ว ข้อมูลทริปและไฟล์ของคุณบนคลาวด์จะถูกลบในการซิงก์ครั้งถัดไป การออกจากทริปกลุ่มจะลบคุณออกจากรายชื่อสมาชิก แต่สิ่งที่คุณเพิ่มไว้ยังอยู่ในทริปนั้นจนกว่าเจ้าของจะลบทริป',
-        'ถ้าต้องการลบบัญชีและข้อมูลทั้งหมด ติดต่อเราตามช่องทางด้านล่าง',
+        'ลบบัญชีได้เองในแอป: หน้าตั้งค่า → บัญชีและสำรองข้อมูล → ลบบัญชี การดำเนินการนี้จะลบข้อมูลทั้งหมดของคุณบนคลาวด์ถาวร รวมถึงไฟล์รูปและวิดีโอ และทริปกลุ่มที่คุณเป็นเจ้าของ ไม่สามารถกู้คืนได้',
       ] },
       { h: 'ความปลอดภัย', p: ['ข้อมูลส่งผ่านการเชื่อมต่อแบบเข้ารหัส (HTTPS) และฐานข้อมูลจำกัดสิทธิ์ให้แต่ละคนเข้าถึงเฉพาะทริปที่ตัวเองเป็นสมาชิก'] },
     ],
@@ -55,7 +55,7 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
       ] },
       { h: 'Deleting your data', p: [
         'Deleting a trip in the app deletes its data and your files from the cloud at the next sync. Leaving a group trip removes you from its members; what you added stays in that trip until its owner deletes it.',
-        'To delete your account and all your data, contact us using the details below.',
+        'You can delete your account directly in the app: Settings → Account & backup → Delete account. This permanently deletes all your data from the cloud, including photos and videos, and any group trips you own. This cannot be undone.',
       ] },
       { h: 'Security', p: ['Data travels over encrypted connections (HTTPS), and the database only lets each person access trips they belong to.'] },
     ],
