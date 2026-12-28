@@ -216,5 +216,5 @@ export const th: Record<StringKey, string> = {
   'account.deleteAccountConfirm': 'ลบบัญชี',
   'account.deleting': 'กำลังลบ…',
   'account.deleteSuccess': 'ลบบัญชีแล้ว',
-  'account.deleteFailed': 'ลบบัญชีไม่สำเร็จ: {message}',
+  'account.deleteFailed': 'ลบบัญชีไม่สำเร็จ',
 };

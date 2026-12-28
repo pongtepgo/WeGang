@@ -129,7 +129,7 @@ export default function SettingsScreen() {
           setDeleting(true);
           const result = await auth.deleteAccount();
           setDeleting(false);
-          if (!result.ok) Alert.alert(t('account.deleteFailed', { message: result.message ?? '' }));
+          if (!result.ok) Alert.alert(t('account.deleteFailed'), result.message ?? '');
         },
       },
     ]);

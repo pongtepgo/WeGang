@@ -214,7 +214,7 @@ export const en = {
   'account.deleteAccountConfirm': 'Delete',
   'account.deleting': 'Deleting…',
   'account.deleteSuccess': 'Account deleted',
-  'account.deleteFailed': 'Could not delete account: {message}',
+  'account.deleteFailed': 'Could not delete account',
 } as const;
 
 export type StringKey = keyof typeof en;

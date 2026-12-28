@@ -76,26 +76,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const deleteAccount = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
     if (!supabase) return { ok: false, message: 'not_configured' };
     await stopSharing({ optOut: false }).catch(() => undefined);
-    // Refresh the session so the token is definitely current.
-    const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
-    const session = refreshed?.session;
-    if (refreshErr || !session?.access_token) {
-      console.warn('[WeGang] deleteAccount: no valid session', refreshErr?.message);
-      return { ok: false, message: 'not_authenticated' };
-    }
-    // Use the supabase client's own URL/key instead of process.env, which may be undefined at runtime.
     const clientUrl = (supabase as unknown as { supabaseUrl: string }).supabaseUrl;
     const clientKey = (supabase as unknown as { supabaseKey: string }).supabaseKey;
+    // Try getSession first; if the token is about to expire, refreshSession will renew it.
+    const { data: { session: existing } } = await supabase.auth.getSession();
+    let token = existing?.access_token ?? null;
+    if (!token) {
+      const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+      if (refreshErr || !refreshed?.session?.access_token) {
+        return { ok: false, message: `not_authenticated (session=${!!existing} refresh_err=${refreshErr?.message ?? 'none'} url=${clientUrl?.slice(0, 20)})` };
+      }
+      token = refreshed.session.access_token;
+    }
     const res = await fetch(`${clientUrl}/functions/v1/delete-account`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${session.access_token}`, apikey: clientKey ?? '' },
+      headers: { authorization: `Bearer ${token}`, apikey: clientKey ?? '' },
     });
     if (!res.ok) {
       let msg = `http ${res.status}`;
       try { const j = await res.json() as { message?: string; error?: string }; msg = j.message ?? j.error ?? msg; } catch { /* ignore */ }
       return { ok: false, message: msg };
     }
-    // Server-side deletion succeeded; clear the local session only.
     await supabase.auth.signOut({ scope: 'local' });
     return { ok: true };
   }, []);
