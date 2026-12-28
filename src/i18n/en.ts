@@ -208,6 +208,13 @@ export const en = {
   'share.optNoRoutes': 'Routes not shown',
   'share.noWebUrl': 'The web address is not configured yet (EXPO_PUBLIC_WEB_URL).',
   'share.openWeb': 'Open on the web',
+  'account.deleteAccount': 'Delete account',
+  'account.deleteAccountTitle': 'Delete account permanently?',
+  'account.deleteAccountBody': 'All your trips, routes, places and files will be deleted from the cloud. Local copies on this device will also be removed. This cannot be undone.\n\nGroup trips you own will be deleted and all members will lose access.',
+  'account.deleteAccountConfirm': 'Delete',
+  'account.deleting': 'Deleting…',
+  'account.deleteSuccess': 'Account deleted',
+  'account.deleteFailed': 'Could not delete account: {message}',
 } as const;
 
 export type StringKey = keyof typeof en;

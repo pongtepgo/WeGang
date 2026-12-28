@@ -117,6 +117,23 @@ export default function SettingsScreen() {
 
   const pending = sync.pending;
   const hasPending = !!pending && pending.records + pending.points + pending.deletes > 0;
+  const [deleting, setDeleting] = useState(false);
+
+  function confirmDelete() {
+    Alert.alert(t('account.deleteAccountTitle'), t('account.deleteAccountBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('account.deleteAccountConfirm'),
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true);
+          const result = await auth.deleteAccount();
+          setDeleting(false);
+          if (!result.ok) Alert.alert(t('account.deleteFailed', { message: result.message ?? '' }));
+        },
+      },
+    ]);
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -179,6 +196,7 @@ export default function SettingsScreen() {
             <Text style={styles.note}>{t('account.restoreHint')}</Text>
             <Button label={t('account.signOut')} variant="secondary" onPress={auth.signOut} />
             <Text style={styles.note}>{t('account.signOutNote')}</Text>
+            <Button label={t('account.deleteAccount')} variant="danger" onPress={confirmDelete} loading={deleting} />
           </>
         )}
       </Card>

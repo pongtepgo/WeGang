@@ -210,4 +210,11 @@ export const th: Record<StringKey, string> = {
   'share.optNoRoutes': 'ไม่แสดงเส้นทาง',
   'share.noWebUrl': 'ยังไม่ได้ตั้งค่าที่อยู่เว็บ (EXPO_PUBLIC_WEB_URL)',
   'share.openWeb': 'เปิดดูบนเว็บ',
+  'account.deleteAccount': 'ลบบัญชี',
+  'account.deleteAccountTitle': 'ลบบัญชีถาวร?',
+  'account.deleteAccountBody': 'ทริป เส้นทาง สถานที่ และไฟล์ทั้งหมดของคุณจะถูกลบออกจากคลาวด์ ข้อมูลในเครื่องนี้จะถูกลบด้วย ไม่สามารถกู้คืนได้\n\nทริปกลุ่มที่คุณเป็นเจ้าของจะถูกลบและสมาชิกทุกคนจะเสียสิทธิ์เข้าถึง',
+  'account.deleteAccountConfirm': 'ลบบัญชี',
+  'account.deleting': 'กำลังลบ…',
+  'account.deleteSuccess': 'ลบบัญชีแล้ว',
+  'account.deleteFailed': 'ลบบัญชีไม่สำเร็จ: {message}',
 };

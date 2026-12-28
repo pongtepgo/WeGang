@@ -16,6 +16,7 @@ type AuthValue = {
   user: User | null;
   signInWithGoogle: () => Promise<'signed-in' | 'cancelled'>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<{ ok: boolean; message?: string }>;
 };
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -71,6 +72,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return 'signed-in';
   }, []);
 
+
+  const deleteAccount = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
+    if (!supabase) return { ok: false, message: 'not_configured' };
+    await stopSharing({ optOut: false }).catch(() => undefined);
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return { ok: false, message: 'not_authenticated' };
+    const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    const res = await fetch(`${url}/functions/v1/delete-account`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${session.access_token}`, apikey: key ?? '' },
+    });
+    if (!res.ok) {
+      let msg = `http ${res.status}`;
+      try { const j = await res.json() as { message?: string; error?: string }; msg = j.message ?? j.error ?? msg; } catch { /* ignore */ }
+      return { ok: false, message: msg };
+    }
+    // Server-side deletion succeeded; wipe everything locally and sign out.
+    await supabase.auth.signOut({ scope: 'local' });
+    return { ok: true };
+  }, []);
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await stopSharing({ optOut: false }).catch(() => undefined);
@@ -85,8 +108,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: session?.user ?? null,
       signInWithGoogle,
       signOut,
+      deleteAccount,
     }),
-    [loading, session, signInWithGoogle, signOut]
+    [loading, session, signInWithGoogle, signOut, deleteAccount]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

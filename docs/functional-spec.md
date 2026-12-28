@@ -276,7 +276,7 @@
 ### นโยบายความเป็นส่วนตัวและข้อกำหนด
 - หน้า `/privacy` และ `/terms` (ไทย/อังกฤษ) ใช้กรอกใน Google Auth Platform → Branding ซึ่งต้องมีก่อน Publish app อีเมลติดต่อตั้งด้วย `VITE_CONTACT_EMAIL` ใน Cloudflare
 - ⚠ เนื้อหาต้องตรงกับที่แอปทำจริง ถ้าเปลี่ยนการเก็บหรือแชร์ข้อมูล ต้องแก้ `web/src/pages/Legal.tsx` ด้วย
-- ⚠ ยังไม่มีปุ่มลบบัญชีในแอป นโยบายจึงให้ติดต่ออีเมลเพื่อลบบัญชีและข้อมูลทั้งหมด
+- ปุ่ม **ลบบัญชี** ในหน้าตั้งค่า → บัญชีและสำรองข้อมูล: ยืนยันสองครั้ง ลบไฟล์ทั้งหมดใน Storage ก่อน แล้วลบบัญชีบนเซิร์ฟเวอร์ (cascade ลบข้อมูลในตารางทั้งหมด) แล้วออกจากระบบและล้างข้อมูลในเครื่อง ทริปกลุ่มที่เป็นเจ้าของจะถูกลบและสมาชิกเสียสิทธิ์ ผ่าน Edge Function `delete-account` 🧪
 
 ### ค่าใช้จ่าย
 - Cloudflare Pages ฟรี Supabase Edge Function ฟรี 500,000 ครั้งต่อเดือน
@@ -303,6 +303,7 @@
 
 | วันที่ | การเปลี่ยนแปลง |
 |---|---|
+| 2026-12-28 | เพิ่มปุ่มลบบัญชีในหน้าตั้งค่า: ลบไฟล์ใน Storage + ลบบัญชีบนเซิร์ฟเวอร์ + ล้างเครื่อง ผ่าน Edge Function `delete-account` |
 | 2026-12-28 | เว็บ: เพิ่มหน้านโยบายความเป็นส่วนตัว (`/privacy`) และข้อกำหนดการใช้งาน (`/terms`) สำหรับ Google Branding ก่อน Publish app |
 | 2026-12-28 | EAS Update: แก้ fingerprint ไม่ตรงระหว่าง build กับเครื่องนี้ (Maps key แบบ secret และ npm scripts) เพิ่ม `scripts/update.sh` และ `fingerprint.config.js` build APK preview ใหม่ |
 | 2026-12-28 | เตรียมแจกจ่าย: ใส่ค่าการเชื่อมต่อใน EAS environment `preview`, เพิ่ม EAS Update (`expo-updates`, runtimeVersion แบบ fingerprint, channel ต่อ profile) |
