@@ -277,7 +277,16 @@
 - Cloudflare Pages ฟรี Supabase Edge Function ฟรี 500,000 ครั้งต่อเดือน
 - ⚠ Google Maps JavaScript ฟรี 10,000 ครั้งโหลดแผนที่ต่อเดือน เกินแล้วคิดเงิน (มี budget alert) ถ้าใกล้เต็ม เปลี่ยนเป็น Leaflet + OpenStreetMap ได้
 
-## 11. ข้อจำกัดที่รู้อยู่ทั้งโปรเจกต์ ⚠️
+## 11. แจกจ่ายแอปและอัปเดต 🧪
+- **APK สำหรับคนอื่น (profile `preview`):** รวมโค้ดไว้ในแอป ใช้ได้ทุกเครือข่ายโดยไม่ต้องมี Metro ค่าการเชื่อมต่อ (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_WEB_URL`) และ Google Maps key อยู่ใน EAS environment `preview` ไม่ใช้ไฟล์ `.env`
+- **EAS Update:** แอปเช็กอัปเดตโค้ดทุกครั้งที่เปิด (`ON_LOAD`) ดาวน์โหลดเบื้องหลัง แล้วใช้ตอนเปิดแอปครั้งถัดไป (`fallbackToCacheTimeout: 0` ไม่หน่วงตอนเปิด) แต่ละ profile มี channel ชื่อเดียวกัน (`development`, `preview`, `production`)
+- ส่งอัปเดต: `npx eas-cli@latest update --channel preview --environment preview --message "..."`
+- **runtimeVersion แบบ `fingerprint`:** อัปเดตจะไปถึงเฉพาะ APK ที่มี native code ตรงกัน ถ้าเพิ่มหรือเปลี่ยน native module หรือ config ของ plugin ต้อง build APK ใหม่และติดตั้งทับ ⚠
+- ⚠ ติดตั้งทับ dev build ได้ เพราะใช้ package `com.pongtepgo.wegang` และใบรับรองเดียวกัน แต่ Android ต้องถามว่า "อัปเดต" เท่านั้น
+- ⚠ ผู้ใช้ใหม่ต้องอนุญาตติดตั้งแอปจากแหล่งที่ไม่รู้จัก (ยังไม่ลง Play Store) และ Google OAuth ต้องเป็น In production ก่อนคนนอก Test users จะล็อกอินได้
+- แผนฟรีของ EAS: build ได้จำกัดจำนวนต่อเดือน และ EAS Update ฟรีสำหรับผู้ใช้ประจำเดือนจำนวนหนึ่ง (ดูหน้า billing ของ Expo)
+
+## 12. ข้อจำกัดที่รู้อยู่ทั้งโปรเจกต์ ⚠️
 
 - แผนที่ Google ใช้ออฟไลน์ไม่ได้ (เงื่อนไขของ Google ไม่ให้แคชแผนที่) เส้นทางและหมุดยังบันทึกต่อได้
 - iOS ยังไม่ได้ทดสอบ และต้องมี Apple Developer สำหรับ development build บนเครื่องจริง
@@ -288,6 +297,7 @@
 
 | วันที่ | การเปลี่ยนแปลง |
 |---|---|
+| 2026-12-28 | เตรียมแจกจ่าย: ใส่ค่าการเชื่อมต่อใน EAS environment `preview`, เพิ่ม EAS Update (`expo-updates`, runtimeVersion แบบ fingerprint, channel ต่อ profile) |
 | 2026-12-28 | ทดสอบจริงผ่าน: กดชื่อตัวเองบนเว็บตอนแอปไม่ได้แชร์ ใช้ตำแหน่งจากเบราว์เซอร์และแสดงจุดสีฟ้า |
 | 2026-12-28 | ทดสอบจริงผ่าน: ลิงก์สาธารณะ ยกเลิกลิงก์ รูปเต็มจอและเลื่อนรูป ข้อความเมื่อกดชื่อคนที่ไม่ได้แชร์ตำแหน่ง ปิดเฟส 5 |
 | 2026-12-28 | แก้: ยกเลิกลิงก์สาธารณะแล้วหน้าเว็บยังแสดงทริปราว 1 นาที (แคช 60 วินาที) ตอนนี้ไม่แคช มีผลทันทีที่รีเฟรช |

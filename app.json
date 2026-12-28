@@ -79,6 +79,14 @@
         "projectId": "a2be58c4-2818-418b-ba9c-29121e211175"
       }
     },
-    "owner": "pongtepgo"
+    "owner": "pongtepgo",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/a2be58c4-2818-418b-ba9c-29121e211175",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }
