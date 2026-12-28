@@ -38,25 +38,27 @@ Deno.serve(async (req) => {
 
   // Verify the caller is signed in and get their user id.
   const authHeader = req.headers.get('authorization') ?? '';
-  const userClient = createClient(url, Deno.env.get('SUPABASE_ANON_KEY') ?? '', {
-    global: { headers: { authorization: authHeader } },
-    auth: { persistSession: false, autoRefreshToken: false },
+  if (!authHeader.startsWith('Bearer ')) return json(401, { error: 'not_authenticated' });
+
+  // Verify the JWT directly with the auth endpoint instead of creating a second client.
+  const verifyRes = await fetch(`${url}/auth/v1/user`, {
+    headers: { authorization: authHeader, apikey: serviceKey },
   });
-  const { data: { user }, error: authErr } = await userClient.auth.getUser();
-  if (authErr || !user) return json(401, { error: 'not_authenticated' });
+  if (!verifyRes.ok) return json(401, { error: 'not_authenticated', detail: `auth ${verifyRes.status}` });
+  const { id: userId } = await verifyRes.json() as { id: string };
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   // 1. Delete all storage files in this user's folder.
   let storageErrors = 0;
-  const { data: objects, error: listErr } = await admin.storage.from('media').list(user.id);
+  const { data: objects, error: listErr } = await admin.storage.from('media').list(userId);
   if (listErr) {
     console.warn('list failed', listErr.message);
   } else if (objects && objects.length > 0) {
     // The list returns immediate children; files are stored as <user_id>/<trip_id>/<file>.
     // List each sub-folder and delete its files.
     for (const obj of objects) {
-      const folder = `${user.id}/${obj.name}`;
+      const folder = `${userId}/${obj.name}`;
       const { data: files, error: subErr } = await admin.storage.from('media').list(folder);
       if (subErr || !files?.length) continue;
       const paths = files.map((f) => `${folder}/${f.name}`);
@@ -67,11 +69,11 @@ Deno.serve(async (req) => {
       }
     }
     // Also try deleting the folder itself (top-level placeholder if any).
-    await admin.storage.from('media').remove([`${user.id}/`]).catch(() => undefined);
+    await admin.storage.from('media').remove([`${userId}/`]).catch(() => undefined);
   }
 
   // 2. Delete the auth.users row (cascades to all table rows).
-  const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
+  const { error: deleteErr } = await admin.auth.admin.deleteUser(userId);
   if (deleteErr) {
     console.error('deleteUser failed', deleteErr.message);
     return json(500, { error: 'delete_failed', message: deleteErr.message });

@@ -303,6 +303,7 @@
 
 | วันที่ | การเปลี่ยนแปลง |
 |---|---|
+| 2026-12-28 | แก้: `delete-account` ตรวจ token ผ่าน `/auth/v1/user` แทน `auth.getUser()` เพราะ `SUPABASE_ANON_KEY` ไม่ถูก inject เข้า Edge Function ทดสอบบนมือถือจริงผ่าน |
 | 2026-12-28 | ทดสอบจริงผ่าน: ลบบัญชี (Edge Function delete-account) และส่งออก GPX ทริปกลุ่ม |
 | 2026-12-28 | Google OAuth เปลี่ยนเป็น In production แล้ว ใครมีบัญชี Google ล็อกอินได้ทั้งในแอปและบนเว็บ |
 | 2026-12-28 | แก้หน้า `/privacy`: ลบบัญชีได้เองในแอป ไม่ต้องติดต่ออีเมล |
