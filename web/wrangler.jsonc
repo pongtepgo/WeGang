@@ -1,0 +1,12 @@
+// Cloudflare Workers (static assets only, no server code) for the web viewer.
+// Cloudflare Pages ignores this file; Workers Builds uses it with `npx wrangler deploy`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wegang",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Client-side routes (/s/<token>, /trip/<id>) all load index.html.
+    "not_found_handling": "single-page-application"
+  }
+}
