@@ -3,10 +3,12 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Trip } from '@/db/types';
 import { ensureSyncOwner } from './engine';
 import {
+  applyPlanStops,
   authorOf,
   errorMessage,
   fetchAll,
   fetchMembers,
+  fetchPlan,
   insertMedia,
   insertPois,
   insertPoints,
@@ -28,6 +30,8 @@ export type PullSummary = {
   media: number;
   points: number;
   removed: number;
+  /** Plan stops added or removed in shared trips. */
+  plan: number;
   files: number;
   /** Shared trips I can no longer open on the server. */
   lostAccess: number;
@@ -48,7 +52,7 @@ export async function pullSharedTrips(
   userId: string,
   onStep?: (step: 'pull') => void
 ): Promise<PullSummary> {
-  const summary: PullSummary = { newTrips: 0, pois: 0, media: 0, points: 0, removed: 0, files: 0, lostAccess: 0, errors: [] };
+  const summary: PullSummary = { newTrips: 0, pois: 0, media: 0, points: 0, removed: 0, plan: 0, files: 0, lostAccess: 0, errors: [] };
   await ensureSyncOwner(db, userId);
 
   try {
@@ -98,6 +102,15 @@ export async function pullSharedTrips(
         await refreshTrip(db, client, local, server, memberData, shared, userId, summary);
       } catch (e) {
         summary.errors.push(`${local.name}: ${errorMessage(e)}`);
+        if (isNetworkError(e)) throw e;
+      }
+      try {
+        const plan = await fetchPlan(client, server.id);
+        await db.withTransactionAsync(async () => {
+          summary.plan += await applyPlanStops(db, local.id, plan, userId, local.owner_id === null ? 'mine' : 'shared');
+        });
+      } catch (e) {
+        summary.errors.push(`${local.name}: plan: ${errorMessage(e)}`);
         if (isNetworkError(e)) throw e;
       }
     }

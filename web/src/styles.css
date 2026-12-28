@@ -86,3 +86,13 @@ footer { text-align: center; padding: 24px; font-size: 12px; }
 .me-marker { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.25); }
 .legal { max-width: 760px; line-height: 1.6; }
 .legal h2 { font-size: 18px; margin-top: 24px; }
+
+.plan { margin-bottom: 20px; padding-bottom: 8px; border-bottom: 1px solid #eef1f4; }
+.plan h2 { margin: 0 0 4px; font-size: 18px; }
+.stop { display: flex; align-items: center; gap: 6px; }
+.stop .entry { flex: 1; }
+.stop.done .entry-text strong { text-decoration: line-through; color: var(--muted); }
+.stop-num { width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 900; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.stop .nav { font-size: 13px; font-weight: 700; white-space: nowrap; padding: 6px 10px; border: 1px solid #d0d7de; border-radius: 999px; color: var(--ink); }
+.ok { color: #2f9a5d; font-weight: 700; }
+.plan-marker { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; color: #fff; font-weight: 900; font-size: 13px; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.35); }

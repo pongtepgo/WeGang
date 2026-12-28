@@ -19,6 +19,7 @@ export function ShareLinkCard({ trip, ensureUploaded }: { trip: Trip; ensureUplo
   const [loaded, setLoaded] = useState(false);
   const [showRoutes, setShowRoutes] = useState(true);
   const [trimEnds, setTrimEnds] = useState(true);
+  const [showPlan, setShowPlan] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,8 +52,8 @@ export function ShareLinkCard({ trip, ensureUploaded }: { trip: Trip; ensureUplo
         setError(t('group.backupFailed'));
         return;
       }
-      const token = await createShareLink(supabase, uuid, showRoutes, showRoutes && trimEnds);
-      setLink({ token, show_routes: showRoutes, trim_route_ends: showRoutes && trimEnds, created_at: new Date().toISOString() });
+      const token = await createShareLink(supabase, uuid, showRoutes, showRoutes && trimEnds, showPlan);
+      setLink({ token, show_routes: showRoutes, trim_route_ends: showRoutes && trimEnds, show_plan: showPlan, created_at: new Date().toISOString() });
     } catch (e) {
       setError(t(groupErrorKey(e)));
     } finally {
@@ -106,6 +107,7 @@ export function ShareLinkCard({ trip, ensureUploaded }: { trip: Trip; ensureUplo
           )}
           <Text style={styles.muted}>
             {link.show_routes ? (link.trim_route_ends ? t('share.optRoutesTrimmed') : t('share.optRoutes')) : t('share.optNoRoutes')}
+            {link.show_plan ? ` · ${t('share.optPlan')}` : ''}
           </Text>
           {url && <Button label={t('share.send')} onPress={() => Share.share({ message: t('share.message', { trip: trip.name, url }) })} />}
           <View style={styles.row}>
@@ -122,6 +124,10 @@ export function ShareLinkCard({ trip, ensureUploaded }: { trip: Trip; ensureUplo
           <View style={styles.switchRow}>
             <Text style={[styles.switchLabel, !showRoutes && styles.disabled]}>{t('share.trimEnds')}</Text>
             <Switch value={showRoutes && trimEnds} onValueChange={setTrimEnds} disabled={!showRoutes} />
+          </View>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>{t('share.showPlan')}</Text>
+            <Switch value={showPlan} onValueChange={setShowPlan} />
           </View>
           <Button label={t('share.create')} onPress={create} loading={busy} />
         </>

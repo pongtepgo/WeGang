@@ -71,7 +71,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       lastAttemptRef.current = Date.now();
       setSyncing(true);
       const failed = (message: string): SyncSummary => ({
-        deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0, reidentified: 0, errors: [message],
+        deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, plan: 0, skippedLarge: 0, reidentified: 0, errors: [message],
       });
       let summary: SyncSummary;
       try {
@@ -80,7 +80,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         setLastPull(pulled);
         const offline = pulled.errors.some((e) => /network request failed|failed to fetch|timed out/i.test(e));
         summary = offline
-          ? { deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0, reidentified: 0, errors: [] }
+          ? { deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, plan: 0, skippedLarge: 0, reidentified: 0, errors: [] }
           : await runSync(db, client, userId, setStep);
         summary.errors.push(...pulled.errors.map((e) => `pull: ${e}`));
         // Stop sharing a trip I lost or deleted; delete live positions left behind while offline.

@@ -86,3 +86,27 @@ export type TripSummary = Trip & {
   /** Display name of the owner when someone else shared the trip with me. */
   owner_name: string | null;
 };
+
+export type PlanKind = 'start' | 'meetup' | 'poi' | 'rest' | 'fuel' | 'destination' | 'other';
+
+/** A stop planned before the trip. The trip owner writes it; everyone in the trip can tick it as reached. */
+export type PlanStop = SyncFields & {
+  id: number;
+  trip_id: number;
+  kind: PlanKind;
+  title: string;
+  note: string;
+  lat: number;
+  lng: number;
+  /** 0-based order within the trip. */
+  position: number;
+  /** Planned arrival (ms), if the owner set one. */
+  planned_at: number | null;
+  /** When it was ticked as reached (ms), or null. */
+  done_at: number | null;
+  /** Who ticked it: user id (32 hex characters); null = me (when done_at is set). */
+  done_by: string | null;
+  /** 1 = the tick changed here and still has to be sent. */
+  done_dirty: number;
+  created_at: number;
+};

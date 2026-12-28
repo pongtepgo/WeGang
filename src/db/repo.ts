@@ -1,7 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { distanceOfSessions, groupBySession } from '@/lib/geo';
 import { deleteMediaFile, deleteTripMediaFolder } from '@/lib/media-files';
-import type { Media, MediaKind, Poi, TrackPoint, Trip, TripMember, TripSummary } from './types';
+import { MAX_PLAN_STOPS, nextPosition, repack, swapPositions, validateStop } from '@/lib/plan';
+import type { Media, MediaKind, PlanKind, PlanStop, Poi, TrackPoint, Trip, TripMember, TripSummary } from './types';
 
 // ─── key/value settings ────────────────────────────────────────────────────
 export async function getKv(db: SQLiteDatabase, key: string): Promise<string | null> {
@@ -82,6 +83,7 @@ export async function deleteTrip(db: SQLiteDatabase, id: number) {
     await db.runAsync('DELETE FROM track_points WHERE trip_id = ?', id);
     await db.runAsync('DELETE FROM pois WHERE trip_id = ?', id);
     await db.runAsync('DELETE FROM media WHERE trip_id = ?', id);
+    await db.runAsync('DELETE FROM plan_stops WHERE trip_id = ?', id);
     await db.runAsync('DELETE FROM trips WHERE id = ?', id);
   });
   deleteTripMediaFolder(id);
@@ -199,4 +201,98 @@ export async function listMembers(db: SQLiteDatabase, tripId: number): Promise<T
     "SELECT * FROM trip_members_local WHERE trip_id = ? ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'member' THEN 1 ELSE 2 END, joined_at, user_id",
     tripId
   );
+}
+
+// ─── trip plan ─────────────────────────────────────────────────────────────
+export type PlanStopInput = { kind: PlanKind; title: string; note: string; lat: number; lng: number; plannedAt: number | null };
+
+export type PlanErrorReason = 'not_owner' | 'too_many' | 'title' | 'kind' | 'location' | 'not_found';
+
+export class PlanError extends Error {
+  reason: PlanErrorReason;
+  constructor(reason: PlanErrorReason) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+export async function listPlanStops(db: SQLiteDatabase, tripId: number): Promise<PlanStop[]> {
+  return db.getAllAsync<PlanStop>('SELECT * FROM plan_stops WHERE trip_id = ? ORDER BY position, id', tripId);
+}
+
+export async function getPlanStop(db: SQLiteDatabase, id: number): Promise<PlanStop | null> {
+  return db.getFirstAsync<PlanStop>('SELECT * FROM plan_stops WHERE id = ?', id);
+}
+
+/** Only the trip owner writes the plan; members receive it. */
+async function requireOwnTrip(db: SQLiteDatabase, tripId: number) {
+  const trip = await db.getFirstAsync<{ owner_id: string | null; access_lost: number }>('SELECT owner_id, access_lost FROM trips WHERE id = ?', tripId);
+  if (!trip) throw new PlanError('not_found');
+  if (trip.owner_id !== null || trip.access_lost === 1) throw new PlanError('not_owner');
+}
+
+async function tripOfStop(db: SQLiteDatabase, id: number): Promise<number> {
+  const row = await db.getFirstAsync<{ trip_id: number }>('SELECT trip_id FROM plan_stops WHERE id = ?', id);
+  if (!row) throw new PlanError('not_found');
+  return row.trip_id;
+}
+
+function checkInput(input: PlanStopInput) {
+  const problem = validateStop({ title: input.title, kind: input.kind, lat: input.lat, lng: input.lng });
+  if (problem) throw new PlanError(problem);
+}
+
+export async function createPlanStop(db: SQLiteDatabase, tripId: number, input: PlanStopInput): Promise<number> {
+  await requireOwnTrip(db, tripId);
+  checkInput(input);
+  let id = 0;
+  await db.withTransactionAsync(async () => {
+    const stops = await listPlanStops(db, tripId);
+    if (stops.length >= MAX_PLAN_STOPS) throw new PlanError('too_many');
+    const res = await db.runAsync(
+      `INSERT INTO plan_stops (uuid, trip_id, kind, title, note, lat, lng, position, planned_at, created_at)
+       VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      tripId, input.kind, input.title.trim(), input.note.trim(), input.lat, input.lng, nextPosition(stops), input.plannedAt, Date.now()
+    );
+    id = res.lastInsertRowId;
+  });
+  return id;
+}
+
+export async function updatePlanStop(db: SQLiteDatabase, id: number, input: PlanStopInput) {
+  await requireOwnTrip(db, await tripOfStop(db, id));
+  checkInput(input);
+  await db.runAsync(
+    'UPDATE plan_stops SET kind = ?, title = ?, note = ?, lat = ?, lng = ?, planned_at = ?, dirty = 1 WHERE id = ?',
+    input.kind, input.title.trim(), input.note.trim(), input.lat, input.lng, input.plannedAt, id
+  );
+}
+
+export async function deletePlanStop(db: SQLiteDatabase, id: number) {
+  const tripId = await tripOfStop(db, id);
+  await requireOwnTrip(db, tripId);
+  await db.withTransactionAsync(async () => {
+    const stop = await getPlanStop(db, id);
+    if (stop?.on_server) await db.runAsync("INSERT INTO pending_deletes (kind, uuid) VALUES ('plan', ?)", stop.uuid);
+    await db.runAsync('DELETE FROM plan_stops WHERE id = ?', id);
+    for (const change of repack(await listPlanStops(db, tripId))) {
+      await db.runAsync('UPDATE plan_stops SET position = ?, dirty = 1 WHERE id = ?', change.position, change.id);
+    }
+  });
+}
+
+/** Moves a stop one place earlier (-1) or later (+1). Does nothing at the ends of the list. */
+export async function movePlanStop(db: SQLiteDatabase, id: number, dir: -1 | 1) {
+  const tripId = await tripOfStop(db, id);
+  await requireOwnTrip(db, tripId);
+  await db.withTransactionAsync(async () => {
+    const changes = swapPositions(await listPlanStops(db, tripId), id, dir);
+    if (!changes) return;
+    for (const c of changes) await db.runAsync('UPDATE plan_stops SET position = ?, dirty = 1 WHERE id = ?', c.position, c.id);
+  });
+}
+
+/** Ticks a stop as reached (or unticks it). Anyone in the trip can; the change is sent at the next sync. */
+export async function setPlanStopDone(db: SQLiteDatabase, id: number, done: boolean) {
+  await db.runAsync('UPDATE plan_stops SET done_at = ?, done_by = NULL, done_dirty = 1 WHERE id = ?', done ? Date.now() : null, id);
 }

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { File, Paths } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import type { Media, Poi, TrackPoint, Trip } from '@/db/types';
+import type { Media, PlanStop, Poi, TrackPoint, Trip } from '@/db/types';
 import { deleteMediaFile, deleteTripMediaFolder } from '@/lib/media-files';
 import { MAX_UPLOAD_BYTES, STORAGE_BUCKET } from '@/lib/supabase';
 
@@ -12,6 +12,8 @@ export type SyncSummary = {
   points: number;
   files: number;
   mediaRows: number;
+  /** Plan stops uploaded (and ticks sent). */
+  plan: number;
   /** Files left on the device because they exceed the upload size limit. */
   skippedLarge: number;
   /** Trips that belonged to another account on the server and were uploaded as new copies. */
@@ -99,6 +101,7 @@ export async function ensureSyncOwner(db: SQLiteDatabase, userId: string) {
         UPDATE trips SET uuid = lower(hex(randomblob(16))), dirty = 1, on_server = 0, access_lost = 0, pulled_at = NULL;
         UPDATE pois SET uuid = lower(hex(randomblob(16))), dirty = 1, on_server = 0;
         UPDATE media SET uuid = lower(hex(randomblob(16))), dirty = 1, on_server = 0, remote_path = NULL;
+        UPDATE plan_stops SET uuid = lower(hex(randomblob(16))), dirty = 1, on_server = 0, done_dirty = 0;
         UPDATE track_points SET synced = 0;
         DELETE FROM pending_deletes;
       `);
@@ -112,7 +115,8 @@ export async function getPendingCounts(db: SQLiteDatabase): Promise<PendingCount
     SELECT
       (SELECT COUNT(*) FROM trips WHERE dirty > 0 AND owner_id IS NULL) +
       (SELECT COUNT(*) FROM pois WHERE dirty > 0 AND author_id IS NULL) +
-      (SELECT COUNT(*) FROM media WHERE dirty > 0 AND author_id IS NULL) AS records,
+      (SELECT COUNT(*) FROM media WHERE dirty > 0 AND author_id IS NULL) +
+      (SELECT COUNT(*) FROM plan_stops WHERE (dirty > 0 AND trip_id IN (SELECT id FROM trips WHERE owner_id IS NULL)) OR done_dirty = 1) AS records,
       (SELECT COUNT(*) FROM track_points WHERE synced = 0 AND author_id IS NULL) AS points,
       (SELECT COUNT(*) FROM media WHERE remote_path IS NULL AND author_id IS NULL) AS files,
       (SELECT COUNT(*) FROM pending_deletes) AS deletes
@@ -124,7 +128,7 @@ export async function runSync(
   db: SQLiteDatabase,
   client: SupabaseClient,
   userId: string,
-  onStep?: (step: 'deletes' | 'trips' | 'places' | 'points' | 'files' | 'media') => void
+  onStep?: (step: 'deletes' | 'trips' | 'places' | 'plan' | 'points' | 'files' | 'media') => void
 ): Promise<SyncSummary> {
   const summary: SyncSummary = {
     deletesApplied: 0,
@@ -133,6 +137,7 @@ export async function runSync(
     points: 0,
     files: 0,
     mediaRows: 0,
+    plan: 0,
     skippedLarge: 0,
     reidentified: 0,
     errors: [],
@@ -140,12 +145,14 @@ export async function runSync(
 
   await ensureSyncOwner(db, userId);
   // A previous run may have been interrupted while rows were marked "in flight" (dirty = 2).
-  await db.execAsync('UPDATE trips SET dirty = 1 WHERE dirty = 2; UPDATE pois SET dirty = 1 WHERE dirty = 2; UPDATE media SET dirty = 1 WHERE dirty = 2;');
+  await db.execAsync('UPDATE trips SET dirty = 1 WHERE dirty = 2; UPDATE pois SET dirty = 1 WHERE dirty = 2; UPDATE media SET dirty = 1 WHERE dirty = 2; UPDATE plan_stops SET dirty = 1 WHERE dirty = 2;');
 
   const steps: [Parameters<NonNullable<typeof onStep>>[0], () => Promise<void>][] = [
     ['deletes', () => applyDeletes(db, client, summary)],
     ['trips', () => pushTrips(db, client, summary)],
     ['places', () => pushPois(db, client, summary)],
+    ['plan', () => pushPlanStops(db, client, summary)],
+    ['plan', () => pushPlanDone(db, client, summary)],
     ['points', () => pushPoints(db, client, userId, summary)],
     ['files', () => uploadFiles(db, client, userId, summary)],
     ['media', () => pushMedia(db, client, summary)],
@@ -166,7 +173,7 @@ export async function runSync(
 
 // ─── deletes ───────────────────────────────────────────────────────────────
 async function applyDeletes(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
-  const rows = await db.getAllAsync<{ id: number; kind: 'trip' | 'poi' | 'media' | 'leave'; uuid: string; remote_path: string | null }>(
+  const rows = await db.getAllAsync<{ id: number; kind: 'trip' | 'poi' | 'media' | 'leave' | 'plan'; uuid: string; remote_path: string | null }>(
     'SELECT id, kind, uuid, remote_path FROM pending_deletes ORDER BY id'
   );
   for (const row of rows) {
@@ -179,7 +186,7 @@ async function applyDeletes(db: SQLiteDatabase, client: SupabaseClient, summary:
       // Already gone from the trip is fine (leave_trip deletes nothing). An owner cannot leave; drop the entry.
       if (error && !/owner_cannot_leave/.test(error.message)) throw error;
     } else {
-      const table = row.kind === 'trip' ? 'trips' : row.kind === 'poi' ? 'pois' : 'media';
+      const table = row.kind === 'trip' ? 'trips' : row.kind === 'poi' ? 'pois' : row.kind === 'plan' ? 'plan_stops' : 'media';
       const { error } = await client.from(table).delete().eq('id', row.uuid);
       if (error) throw error;
     }
@@ -190,17 +197,17 @@ async function applyDeletes(db: SQLiteDatabase, client: SupabaseClient, summary:
 
 // ─── records ───────────────────────────────────────────────────────────────
 /** Marks changed rows as in flight (2) so edits made while syncing stay dirty (1). */
-async function claim(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media', where = '1 = 1') {
+async function claim(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media' | 'plan_stops', where = '1 = 1') {
   await db.runAsync(`UPDATE ${table} SET dirty = 2 WHERE dirty = 1 AND ${where}`);
 }
 
-async function finish(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media', ids: number[]) {
+async function finish(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media' | 'plan_stops', ids: number[]) {
   for (const batch of chunk(ids, 400)) {
     await db.runAsync(`UPDATE ${table} SET dirty = 0, on_server = 1 WHERE dirty = 2 AND id IN (${placeholders(batch.length)})`, batch);
   }
 }
 
-async function release(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media') {
+async function release(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media' | 'plan_stops') {
   await db.runAsync(`UPDATE ${table} SET dirty = 1 WHERE dirty = 2`);
 }
 
@@ -233,6 +240,7 @@ async function reidentifyTrip(db: SQLiteDatabase, tripId: number): Promise<strin
       tripId
     );
     await db.runAsync('UPDATE track_points SET synced = 0 WHERE trip_id = ? AND author_id IS NULL', tripId);
+    await db.runAsync('UPDATE plan_stops SET uuid = lower(hex(randomblob(16))), on_server = 0, dirty = 1, done_dirty = 0 WHERE trip_id = ?', tripId);
     // What other people added, and the member list, belong to the other account's trip.
     await db.runAsync('DELETE FROM pois WHERE trip_id = ? AND author_id IS NOT NULL', tripId);
     await db.runAsync('DELETE FROM media WHERE trip_id = ? AND author_id IS NOT NULL', tripId);
@@ -306,6 +314,58 @@ async function pushPois(db: SQLiteDatabase, client: SupabaseClient, summary: Syn
     }
   } finally {
     await release(db, 'pois');
+  }
+}
+
+// ─── trip plan ─────────────────────────────────────────────────────────────
+/** Plan stops of trips I own (the owner is the only one who writes the plan). */
+const OWN_SYNCABLE_TRIPS = 'SELECT id FROM trips WHERE on_server = 1 AND access_lost = 0 AND owner_id IS NULL';
+
+async function pushPlanStops(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
+  await claim(db, 'plan_stops', `trip_id IN (${OWN_SYNCABLE_TRIPS})`);
+  const rows = await db.getAllAsync<PlanStop & { trip_uuid: string }>(
+    'SELECT s.*, t.uuid AS trip_uuid FROM plan_stops s JOIN trips t ON t.id = s.trip_id WHERE s.dirty = 2'
+  );
+  try {
+    for (const batch of chunk(rows, ROW_BATCH)) {
+      // done_at / done_by are left out on purpose: ticks go through set_plan_stop_done, so this upsert never undoes a tick.
+      const { error } = await client.from('plan_stops').upsert(
+        batch.map((p) => ({
+          id: p.uuid,
+          trip_id: p.trip_uuid,
+          kind: p.kind,
+          title: p.title,
+          note: p.note,
+          lat: p.lat,
+          lng: p.lng,
+          position: p.position,
+          planned_at: p.planned_at === null ? null : iso(p.planned_at),
+          created_at: iso(p.created_at),
+          updated_at: new Date().toISOString(),
+        }))
+      );
+      if (error) throw error;
+      await finish(db, 'plan_stops', batch.map((p) => p.id));
+      summary.plan += batch.length;
+    }
+  } finally {
+    await release(db, 'plan_stops');
+  }
+}
+
+/** Sends ticks (anyone in the trip can tick a stop). A stop that is gone or a trip I left drops the tick. */
+async function pushPlanDone(db: SQLiteDatabase, client: SupabaseClient, summary: SyncSummary) {
+  const rows = await db.getAllAsync<PlanStop>(
+    `SELECT s.* FROM plan_stops s JOIN trips t ON t.id = s.trip_id
+     WHERE s.done_dirty = 1 AND s.on_server = 1 AND t.on_server = 1 AND t.access_lost = 0`
+  );
+  for (const s of rows) {
+    const done = s.done_at !== null;
+    const { error } = await client.rpc('set_plan_stop_done', { p_stop: s.uuid, p_done: done });
+    if (error && !/forbidden/.test(error.message ?? '')) throw error;
+    // Clear the flag only if the tick was not changed again while this call was running.
+    await db.runAsync(`UPDATE plan_stops SET done_dirty = 0 WHERE id = ? AND (done_at IS NOT NULL) = ?`, s.id, done ? 1 : 0);
+    if (!error) summary.plan++;
   }
 }
 

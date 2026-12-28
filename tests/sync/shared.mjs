@@ -5,11 +5,11 @@ import { files, File } from './stubs.mjs';
 import { Cloud } from './cloud.mjs';
 
 const R = (p) => import(new URL('../../src/' + p, import.meta.url).href);
-const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL } = await R('db/schema.ts');
+const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL } = await R('db/schema.ts');
 const repo = await R('db/repo.ts'); const engine = await R('sync/engine.ts'); const pull = await R('sync/pull.ts'); const restore = await R('sync/restore.ts'); const groups = await R('sync/groups.ts');
 
 class FakeDb {
-  constructor(upto = 3) { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); if (upto >= 2) this.db.exec(MIGRATION_V2_SQL); if (upto >= 3) this.db.exec(MIGRATION_V3_SQL); }
+  constructor(upto = 4) { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); if (upto >= 2) this.db.exec(MIGRATION_V2_SQL); if (upto >= 3) this.db.exec(MIGRATION_V3_SQL); if (upto >= 4) this.db.exec(MIGRATION_V4_SQL); }
   args(p) { return p.length === 1 && Array.isArray(p[0]) ? p[0] : p; }
   async execAsync(sql) { this.db.exec(sql); }
   async runAsync(sql, ...p) { const r = this.db.prepare(sql).run(...this.args(p)); return { lastInsertRowId: Number(r.lastInsertRowid), changes: r.changes }; }
@@ -49,6 +49,10 @@ await test('local migration v2 -> v3 keeps data and pending deletes', async () =
   const pd = await d.getAllAsync('SELECT kind, uuid, remote_path FROM pending_deletes ORDER BY id'); assert.deepEqual(pd.map((r) => r.kind), ['media', 'trip']);
   d.db.exec("INSERT INTO pending_deletes (kind, uuid) VALUES ('leave','zzz')"); // the new kind is allowed
   assert.equal((await d.getFirstAsync('SELECT COUNT(*) AS n FROM trip_members_local')).n, 0);
+  d.db.exec(MIGRATION_V4_SQL); // v3 -> v4 keeps the pending deletes too and allows the new kind
+  assert.deepEqual((await d.getAllAsync('SELECT kind FROM pending_deletes ORDER BY id')).map((r) => r.kind), ['media', 'trip', 'leave']);
+  d.db.exec("INSERT INTO pending_deletes (kind, uuid) VALUES ('plan','p1')");
+  assert.equal((await d.getFirstAsync('SELECT COUNT(*) AS n FROM plan_stops')).n, 0);
 });
 
 await test('joining: the invited member downloads the trip with owner, members and Alice\'s content as read-only', async () => {
@@ -225,6 +229,150 @@ await test('a removed member who joins again gets syncing back, with what was ad
   const r = await sync(db, cloud, B); assert.deepEqual(r.p.errors, []); assert.deepEqual(r.s.errors, []);
   assert.equal((await db.getFirstAsync('SELECT access_lost FROM trips')).access_lost, 0);
   assert.ok(await db.getFirstAsync("SELECT 1 FROM pois WHERE title = 'Added while Bob was out'"));
+});
+
+
+// ── trip plan ─────────────────────────────────────────────────────────────────────────────────
+const stopIn = (title, extra = {}) => ({ kind: 'poi', title, note: '', lat: 18.8, lng: 98.9, plannedAt: null, ...extra });
+const planOf = (db) => db.getAllAsync('SELECT title, kind, position, done_at, done_by, done_dirty, dirty, on_server, planned_at FROM plan_stops ORDER BY position');
+async function planned() {
+  const x = await aliceAndBob();
+  await repo.createPlanStop(x.da, x.t, stopIn('Start', { kind: 'start', plannedAt: Date.UTC(2026, 11, 30, 1, 0) }));
+  await repo.createPlanStop(x.da, x.t, stopIn('Meet at the cafe', { kind: 'meetup' }));
+  await repo.createPlanStop(x.da, x.t, stopIn('Fuel', { kind: 'fuel', lat: 19, lng: 99 }));
+  return x;
+}
+await test('plan: the owner plans offline; it uploads in order with planned times; nothing left pending', async () => {
+  const { cloud, da } = await planned();
+  assert.equal((await engine.getPendingCounts(da)).records, 3);
+  const r = await sync(da, cloud, A); assert.deepEqual(r.s.errors, []); assert.equal(r.s.plan, 3);
+  const server = [...cloud.plan_stops.values()].sort((a, b) => a.position - b.position);
+  assert.deepEqual(server.map((x) => [x.title, x.position, x.kind]), [['Start', 0, 'start'], ['Meet at the cafe', 1, 'meetup'], ['Fuel', 2, 'fuel']]);
+  assert.equal(server[0].planned_at, '2026-12-30T01:00:00.000Z'); assert.equal(server[1].planned_at, null);
+  assert.equal((await engine.getPendingCounts(da)).records, 0);
+  cloud.log.length = 0; await sync(da, cloud, A); assert.equal(cloud.log.filter((l) => l[0] === 'upsert' && l[1] === 'plan_stops').length, 0, 'nothing is uploaded twice');
+});
+await test('plan: a member receives the plan in order and cannot change it', async () => {
+  const { cloud, da, db } = await planned(); await sync(da, cloud, A);
+  const r = await sync(db, cloud, B); assert.deepEqual(r.p.errors, []); assert.deepEqual(r.s.errors, []);
+  const got = await planOf(db); assert.deepEqual(got.map((x) => x.title), ['Start', 'Meet at the cafe', 'Fuel']);
+  assert.ok(got.every((x) => x.dirty === 0 && x.on_server === 1 && x.done_at === null));
+  assert.equal(got[0].planned_at, Date.UTC(2026, 11, 30, 1, 0));
+  const bt = (await db.getFirstAsync('SELECT id FROM trips')).id; const first = (await db.getFirstAsync('SELECT id FROM plan_stops ORDER BY position')).id;
+  const reason = async (fn) => { try { await fn(); return 'allowed'; } catch (e) { return e.reason; } };
+  assert.equal(await reason(() => repo.createPlanStop(db, bt, stopIn('Bob idea'))), 'not_owner');
+  assert.equal(await reason(() => repo.updatePlanStop(db, first, stopIn('hacked'))), 'not_owner');
+  assert.equal(await reason(() => repo.deletePlanStop(db, first)), 'not_owner');
+  assert.equal(await reason(() => repo.movePlanStop(db, first, 1)), 'not_owner');
+  assert.deepEqual((await planOf(db)).map((x) => x.title), ['Start', 'Meet at the cafe', 'Fuel']);
+  cloud.log.length = 0; await sync(db, cloud, B); assert.equal(cloud.log.filter((l) => l[0] === 'upsert' && l[1] === 'plan_stops').length, 0, 'a member never uploads plan stops');
+});
+await test('plan: edits, reordering and deletes by the owner reach the member; positions stay packed', async () => {
+  const { cloud, da, db, t } = await planned(); await sync(da, cloud, A); await sync(db, cloud, B);
+  const stops = await repo.listPlanStops(da, t);
+  await repo.updatePlanStop(da, stops[1].id, stopIn('Meet at the temple', { kind: 'meetup', note: 'bring water', lat: 18.9, lng: 99 }));
+  await repo.movePlanStop(da, stops[2].id, -1);   // Fuel before the meeting point
+  await sync(da, cloud, A); await sync(db, cloud, B);
+  let got = await planOf(db); assert.deepEqual(got.map((x) => x.title), ['Start', 'Fuel', 'Meet at the temple']);
+  assert.equal((await db.getFirstAsync("SELECT note FROM plan_stops WHERE title = 'Meet at the temple'")).note, 'bring water');
+  await repo.deletePlanStop(da, stops[0].id);
+  assert.deepEqual((await repo.listPlanStops(da, t)).map((x) => x.position), [0, 1], 'positions are packed after a delete');
+  assert.equal((await da.getAllAsync("SELECT 1 FROM pending_deletes WHERE kind = 'plan'")).length, 1);
+  await sync(da, cloud, A); assert.equal(cloud.plan_stops.size, 2); await sync(db, cloud, B);
+  got = await planOf(db); assert.deepEqual(got.map((x) => [x.title, x.position]), [['Fuel', 0], ['Meet at the temple', 1]]);
+  assert.equal((await da.getAllAsync('SELECT 1 FROM pending_deletes')).length, 0);
+});
+await test('plan: a stop added and deleted before the first sync never reaches the server', async () => {
+  const { cloud, da, t } = await aliceAndBob(); const id = await repo.createPlanStop(da, t, stopIn('Oops'));
+  await repo.deletePlanStop(da, id); assert.equal((await da.getAllAsync('SELECT 1 FROM pending_deletes')).length, 0);
+  await sync(da, cloud, A); assert.equal(cloud.plan_stops.size, 0);
+});
+await test('plan: anyone in the trip ticks a stop; the owner sees who; ticks made offline are sent later', async () => {
+  const { cloud, da, db } = await planned(); await sync(da, cloud, A); await sync(db, cloud, B);
+  const bobStop = (await db.getFirstAsync("SELECT id FROM plan_stops WHERE title = 'Meet at the cafe'")).id;
+  await repo.setPlanStopDone(db, bobStop, true);
+  assert.equal((await engine.getPendingCounts(db)).records, 1);
+  assert.equal([...cloud.plan_stops.values()].filter((x) => x.done_at).length, 0, 'not sent yet');
+  await sync(db, cloud, B);
+  const server = [...cloud.plan_stops.values()].find((x) => x.title === 'Meet at the cafe');
+  assert.ok(server.done_at); assert.equal(norm(server.done_by), norm(B));
+  assert.equal((await db.getFirstAsync('SELECT done_by, done_dirty FROM plan_stops WHERE id = ?', bobStop)).done_dirty, 0);
+  await sync(da, cloud, A);
+  const seenByAlice = await da.getFirstAsync("SELECT done_at, done_by FROM plan_stops WHERE title = 'Meet at the cafe'");
+  assert.ok(seenByAlice.done_at); assert.equal(seenByAlice.done_by, hex(B), 'the owner sees that Bob ticked it');
+  assert.equal((await db.getFirstAsync('SELECT done_by FROM plan_stops WHERE id = ?', bobStop)).done_by, null, 'my own tick has no name');
+  const aliceStop = (await da.getFirstAsync("SELECT id FROM plan_stops WHERE title = 'Start'")).id;
+  await repo.setPlanStopDone(da, aliceStop, true); await sync(da, cloud, A); await sync(db, cloud, B);
+  assert.equal((await db.getFirstAsync("SELECT done_by FROM plan_stops WHERE title = 'Start'")).done_by, hex(A));
+  await repo.setPlanStopDone(db, bobStop, false); await sync(db, cloud, B);
+  assert.equal([...cloud.plan_stops.values()].find((x) => x.title === 'Meet at the cafe').done_at, null, 'unticking works');
+});
+await test('plan: a tick that is not sent yet is not overwritten by what the server says', async () => {
+  const { cloud, da, db } = await planned(); await sync(da, cloud, A); await sync(db, cloud, B);
+  const id = (await db.getFirstAsync("SELECT id FROM plan_stops WHERE title = 'Fuel'")).id;
+  await repo.setPlanStopDone(db, id, true);
+  await pull.pullSharedTrips(db, cloud.client(B), B); // server still says "not done"
+  const row = await db.getFirstAsync('SELECT done_at, done_dirty FROM plan_stops WHERE id = ?', id);
+  assert.ok(row.done_at); assert.equal(row.done_dirty, 1);
+});
+await test('plan: the owner editing a stop does not undo a member tick', async () => {
+  const { cloud, da, db, t } = await planned(); await sync(da, cloud, A); await sync(db, cloud, B);
+  await repo.setPlanStopDone(db, (await db.getFirstAsync("SELECT id FROM plan_stops WHERE title = 'Fuel'")).id, true); await sync(db, cloud, B);
+  const fuel = (await repo.listPlanStops(da, t))[2]; await repo.updatePlanStop(da, fuel.id, stopIn('Fuel and snacks', { kind: 'fuel' }));
+  await sync(da, cloud, A);
+  const server = [...cloud.plan_stops.values()].find((x) => x.title === 'Fuel and snacks');
+  assert.ok(server.done_at, 'still ticked'); assert.equal(norm(server.done_by), norm(B));
+});
+await test('plan: a tick on a stop that was deleted meanwhile is dropped, not retried forever', async () => {
+  const { cloud, da, db } = await planned(); await sync(da, cloud, A); await sync(db, cloud, B);
+  const id = (await db.getFirstAsync("SELECT id FROM plan_stops WHERE title = 'Fuel'")).id; await repo.setPlanStopDone(db, id, true);
+  for (const [k, v] of cloud.plan_stops) if (v.title === 'Fuel') cloud.plan_stops.delete(k);
+  const r = await engine.runSync(db, cloud.client(B), B); assert.deepEqual(r.errors, []);
+  assert.equal((await db.getFirstAsync('SELECT done_dirty FROM plan_stops WHERE id = ?', id)).done_dirty, 0);
+});
+await test('plan: reinstalling brings the plan back, for the owner and for a member', async () => {
+  const { cloud, da, db } = await planned(); await sync(da, cloud, A); await sync(db, cloud, B);
+  await repo.setPlanStopDone(db, (await db.getFirstAsync("SELECT id FROM plan_stops WHERE title = 'Start'")).id, true); await sync(db, cloud, B);
+  const ownerPhone = new FakeDb(); files.clear(); const ro = await restore.restoreFromCloud(ownerPhone, cloud.client(A), A); assert.deepEqual(ro.errors, []);
+  let got = await planOf(ownerPhone); assert.deepEqual(got.map((x) => x.title), ['Start', 'Meet at the cafe', 'Fuel']);
+  assert.ok(got.every((x) => x.dirty === 0 && x.on_server === 1)); assert.equal(got[0].done_by, hex(B));
+  cloud.log.length = 0; await sync(ownerPhone, cloud, A); assert.equal(cloud.log.filter((l) => l[0] === 'upsert' && l[1] === 'plan_stops').length, 0, 'restored stops are not uploaded again');
+  const memberPhone = new FakeDb(); const rm = await restore.restoreFromCloud(memberPhone, cloud.client(B), B); assert.deepEqual(rm.errors, []);
+  got = await planOf(memberPhone); assert.equal(got.length, 3); assert.equal(got[0].done_by, null, 'Bob ticked it himself');
+});
+await test('plan: signing in with another account uploads the plan as new copies and forgets old ticks', async () => {
+  const { cloud, da, db } = await planned(); await sync(da, cloud, A); await sync(db, cloud, B);
+  await repo.setPlanStopDone(db, (await db.getFirstAsync("SELECT id FROM plan_stops WHERE title = 'Start'")).id, true); await sync(db, cloud, B); await sync(da, cloud, A);
+  const before = new Set([...cloud.plan_stops.keys()]);
+  const r = await sync(da, cloud, C); assert.deepEqual(r.s.errors, []);
+  const mine = [...cloud.plan_stops.entries()].filter(([k]) => !before.has(k));
+  assert.equal(mine.length, 3, 'three new copies under Carol'); assert.ok(mine.every(([, v]) => norm(v.user_id) === norm(C) && v.done_at === null));
+  assert.equal(cloud.plan_stops.size, 6, "Alice's plan is untouched");
+});
+await test('plan: a trip that clashed with another account is re-identified together with its plan', async () => {
+  const { cloud, da, tripUuid } = await aliceAndBob(); await sync(da, cloud, A);
+  const db = new FakeDb(); const t = await repo.createTrip(db, 'Old phone trip', ''); await db.runAsync('UPDATE trips SET uuid = ? WHERE id = ?', tripUuid, t);
+  await repo.createPlanStop(db, t, stopIn('Spot'));
+  await db.runAsync('UPDATE plan_stops SET dirty = 0, on_server = 1'); // it was uploaded earlier, under the other account
+  const r = await sync(db, cloud, C); assert.deepEqual(r.s.errors, []); assert.equal(r.s.reidentified, 1);
+  assert.equal([...cloud.plan_stops.values()].filter((x) => x.title === 'Spot').length, 1);
+});
+await test('plan: when a member loses access the plan stays on the phone but is not synced; the owner deleting the trip removes it for the owner', async () => {
+  const { cloud, da, db, t, tripUuid } = await planned(); await sync(da, cloud, A); await sync(db, cloud, B);
+  await groups.removeMember(cloud.client(A), tripUuid, B); await sync(db, cloud, B);
+  assert.equal((await db.getFirstAsync('SELECT access_lost FROM trips')).access_lost, 1);
+  assert.equal((await planOf(db)).length, 3);
+  await repo.deleteTrip(da, t); assert.equal((await da.getAllAsync('SELECT 1 FROM plan_stops')).length, 0);
+});
+await test('plan: a plan holds at most 60 stops; bad input is refused', async () => {
+  const { da, t } = await aliceAndBob(); const reason = async (fn) => { try { await fn(); return 'allowed'; } catch (e) { return e.reason; } };
+  for (let i = 0; i < 60; i++) await repo.createPlanStop(da, t, stopIn(`s${i}`));
+  assert.equal(await reason(() => repo.createPlanStop(da, t, stopIn('one more'))), 'too_many');
+  const d2 = new FakeDb(); const t2 = await repo.createTrip(d2, 'x', '');
+  assert.equal(await reason(() => repo.createPlanStop(d2, t2, stopIn('  '))), 'title');
+  assert.equal(await reason(() => repo.createPlanStop(d2, t2, stopIn('a', { kind: 'beach' }))), 'kind');
+  assert.equal(await reason(() => repo.createPlanStop(d2, t2, stopIn('a', { lat: 120 }))), 'location');
+  assert.equal(await reason(() => repo.createPlanStop(d2, 999, stopIn('a'))), 'not_found');
 });
 
 console.log(`\n${passed} passed`);

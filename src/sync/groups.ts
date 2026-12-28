@@ -72,13 +72,13 @@ export function formatInviteCode(code: string): string {
 
 // ─── public web links (Phase 5) ─────────────────────────────────────────────
 
-export type ShareLink = { token: string; show_routes: boolean; trim_route_ends: boolean; created_at: string };
+export type ShareLink = { token: string; show_routes: boolean; trim_route_ends: boolean; show_plan: boolean; created_at: string };
 
 /** The trip's public link, if any (only the owner can read it). */
 export async function getShareLink(client: SupabaseClient, tripUuid: string): Promise<ShareLink | null> {
   const { data, error } = await client
     .from('trip_share_links')
-    .select('token,show_routes,trim_route_ends,created_at')
+    .select('token,show_routes,trim_route_ends,show_plan,created_at')
     .eq('trip_id', tripUuid)
     .maybeSingle();
   if (error) throw toFailure(error);
@@ -86,11 +86,18 @@ export async function getShareLink(client: SupabaseClient, tripUuid: string): Pr
 }
 
 /** Creates the trip's public link, replacing any previous one (the old URL stops working). */
-export async function createShareLink(client: SupabaseClient, tripUuid: string, showRoutes: boolean, trimRouteEnds: boolean): Promise<string> {
+export async function createShareLink(
+  client: SupabaseClient,
+  tripUuid: string,
+  showRoutes: boolean,
+  trimRouteEnds: boolean,
+  showPlan = false
+): Promise<string> {
   const { data, error } = await client.rpc('create_share_link', {
     p_trip: tripUuid,
     p_show_routes: showRoutes,
     p_trim_route_ends: trimRouteEnds,
+    p_show_plan: showPlan,
   });
   if (error || typeof data !== 'string') throw toFailure(error);
   return data;

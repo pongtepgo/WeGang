@@ -1,4 +1,5 @@
 import type { SharedPoint } from '../../../supabase/functions/_shared/route.ts';
+import { isPlanKind, type PlanKindName } from '../../../src/lib/plan.ts';
 import { colorAt } from './people';
 import { SUPABASE_KEY, SUPABASE_URL } from './supabase';
 import type { TripData } from './types';
@@ -11,12 +12,14 @@ type Response = {
   pois: { title: string; note: string; lat: number; lng: number; created_at: string; by: number }[];
   media: { kind: 'photo' | 'video'; caption: string; lat: number | null; lng: number | null; taken_at: string; duration_ms: number | null; url: string; by: number }[];
   routes: SharedPoint[][];
+  plan?: { kind: string; title: string; note: string; lat: number; lng: number; position: number; planned_at: string | null; done_at: string | null }[];
+  show_plan?: boolean;
   show_routes: boolean;
   trim_route_ends: boolean;
   expires_in: number;
 };
 
-export type SharedTrip = TripData & { showRoutes: boolean; trimmedEnds: boolean };
+export type SharedTrip = TripData & { showRoutes: boolean; trimmedEnds: boolean; showPlan: boolean };
 
 /** Loads a public share link through the "shared-trip" Edge Function. */
 export async function loadSharedTrip(token: string, unknownName: string): Promise<SharedTrip> {
@@ -59,9 +62,22 @@ export async function loadSharedTrip(token: string, unknownName: string): Promis
       by: key(r[0][0]),
       points: r.map((p) => ({ lat: p[3], lng: p[4], at: p[2] })),
     })),
+    plan: (d.plan ?? []).filter((p) => isPlanKind(p.kind)).map((p, i) => ({
+      id: `s${i}`,
+      kind: p.kind as PlanKindName,
+      title: p.title,
+      note: p.note ?? '',
+      lat: p.lat,
+      lng: p.lng,
+      position: p.position,
+      plannedAt: p.planned_at ? Date.parse(p.planned_at) : null,
+      doneAt: p.done_at ? Date.parse(p.done_at) : null,
+      doneBy: null,
+    })),
     live: null,
     urlsExpireAt: Date.now() + d.expires_in * 1000,
     showRoutes: d.show_routes,
     trimmedEnds: d.trim_route_ends,
+    showPlan: d.show_plan === true,
   };
 }

@@ -5,9 +5,11 @@ import type { Media } from '@/db/types';
 import { STORAGE_BUCKET } from '@/lib/supabase';
 import { ensureSyncOwner } from './engine';
 import {
+  applyPlanStops,
   authorOf,
   errorMessage,
   fetchAll,
+  fetchPlan,
   fetchMembers,
   insertMedia,
   insertPois,
@@ -98,7 +100,7 @@ export async function restoreTrip(
   memberData: MemberData
 ) {
   // Read everything first so the local write transaction stays short.
-  const [pois, media, points] = await Promise.all([
+  const [pois, media, points, plan] = await Promise.all([
     fetchAll((from, to) =>
       client.from('pois').select('*').eq('trip_id', trip.id).order('created_at').order('id').range(from, to)
     ),
@@ -115,6 +117,7 @@ export async function restoreTrip(
         .order('ts')
         .range(from, to)
     ),
+    fetchPlan(client, trip.id),
   ]);
 
   const authors = [...pois, ...media, ...points].map((r) => authorOf(r.user_id, me)).filter((a): a is string => a !== null);
@@ -138,6 +141,7 @@ export async function restoreTrip(
     await insertPois(db, localTripId, pois, me);
     await insertMedia(db, localTripId, media, me);
     await insertPoints(db, localTripId, points, me);
+    await applyPlanStops(db, localTripId, plan, me, 'restore');
     await writeMembers(db, localTripId, trip.id, memberData, authors);
   });
 

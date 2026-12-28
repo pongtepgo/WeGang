@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { groupSessions, simplifySession, type SharedPoint } from '../../../supabase/functions/_shared/route.ts';
+import { isPlanKind, sortStops, type PlanKindName } from '../../../src/lib/plan.ts';
 import { colorAt, hex } from './people';
 import type { LivePosition, Person, TripData } from './types';
 
@@ -51,7 +52,7 @@ export async function loadMemberTrip(
   const { data: trip, error } = await client.from('trips').select('id,name,note,created_at').eq('id', tripId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!trip) throw new NoAccessError();
-  const [members, pois, media, points, live] = await Promise.all([
+  const [members, pois, media, points, live, planRows] = await Promise.all([
     fetchAll((f, t) => client.from('trip_members').select('user_id,role,joined_at').eq('trip_id', tripId).range(f, t)),
     fetchAll((f, t) => client.from('pois').select('id,user_id,title,note,lat,lng,created_at').eq('trip_id', tripId).order('created_at').order('id').range(f, t)),
     fetchAll((f, t) =>
@@ -61,6 +62,7 @@ export async function loadMemberTrip(
       client.from('track_points').select('user_id,session,ts,lat,lng').eq('trip_id', tripId).order('user_id').order('session').order('ts').range(f, t)
     ),
     loadLive(client, tripId).catch(() => [] as LivePosition[]),
+    fetchAll((f, t) => client.from('plan_stops').select('id,kind,title,note,lat,lng,position,planned_at,done_at,done_by').eq('trip_id', tripId).order('position').order('id').range(f, t)).catch(() => [] as Row[]), // the plan table may not exist yet on an older database
   ]);
 
   // People in the same order as the app: owner, members by join date, then former members.
@@ -138,6 +140,22 @@ export async function loadMemberTrip(
         by: hex(String(m.user_id)),
       })),
     routes,
+    plan: sortStops(
+      planRows
+        .filter((r) => isPlanKind(r.kind))
+        .map((r) => ({
+          id: String(r.id),
+          kind: r.kind as PlanKindName,
+          title: String(r.title),
+          note: String(r.note ?? ''),
+          lat: Number(r.lat),
+          lng: Number(r.lng),
+          position: Number(r.position),
+          plannedAt: r.planned_at ? Date.parse(String(r.planned_at)) : null,
+          doneAt: r.done_at ? Date.parse(String(r.done_at)) : null,
+          doneBy: r.done_by ? hex(String(r.done_by)) : null,
+        }))
+    ),
     live,
     urlsExpireAt: Date.now() + SIGNED_URL_SECONDS * 1000,
   };

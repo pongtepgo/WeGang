@@ -15,7 +15,7 @@ export default function NewTripScreen() {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
-  async function onCreate() {
+  async function onCreate(thenPlan = false) {
     const trimmed = name.trim();
     if (!trimmed) {
       Alert.alert(t('tripForm.nameRequired'));
@@ -25,6 +25,7 @@ export default function NewTripScreen() {
     try {
       const id = await createTrip(db, trimmed, note.trim());
       router.replace(`/trip/${id}`);
+      if (thenPlan) setTimeout(() => router.push({ pathname: '/trip/[id]/plan', params: { id: String(id) } }), 0);
     } catch {
       Alert.alert(t('common.error'));
       setSaving(false);
@@ -52,7 +53,8 @@ export default function NewTripScreen() {
         textAlignVertical="top"
         maxLength={500}
       />
-      <Button label={t('tripForm.create')} onPress={onCreate} loading={saving} />
+      <Button label={t('tripForm.create')} onPress={() => onCreate(false)} loading={saving} />
+      <Button label={t('tripForm.createAndPlan')} variant="secondary" onPress={() => onCreate(true)} disabled={saving} />
     </ScrollView>
   );
 }

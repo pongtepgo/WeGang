@@ -41,6 +41,7 @@ export function SharedTrip({ token }: { token: string }) {
     <p className="notice">
       🔗 {t('trip.public')}
       {!data.showRoutes ? ` · ${t('trip.routesHidden')}` : data.trimmedEnds ? ` · ${t('trip.routeEndsHidden')}` : ''}
+      {data.showPlan ? ` · ${t('trip.planShown')}` : ''}
     </p>
   );
   return <TripView data={data} now={now} notice={notice} />;

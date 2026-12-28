@@ -5,7 +5,7 @@ let tick = 0; const nowIso = () => new Date(Date.UTC(2026, 11, 28, 12, 0, 0) + (
 
 export class Cloud {
   constructor() {
-    this.trips = new Map(); this.pois = new Map(); this.media = new Map(); this.points = new Map();
+    this.trips = new Map(); this.pois = new Map(); this.media = new Map(); this.points = new Map(); this.plan_stops = new Map();
     this.members = []; this.invites = []; this.profiles = new Map(); this.objects = new Map();
     this.maxRows = 1000; this.log = []; this.failNext = null; this.rejected = [];
   }
@@ -41,8 +41,11 @@ export class Cloud {
                 staged.push([k, { ...r, user_id: existing?.user_id ?? dashed(me), updated_at: nowIso() }, !existing]);
               } else {
                 const owner = r.user_id ?? me;
-                if (norm(owner) !== me || !c.isMember(me, r.trip_id) || (existing && norm(existing.user_id) !== me)) { c.rejected.push([table, k]); return { error: { message: `new row violates row-level security policy for table "${table}"` } }; }
-                staged.push([k, { ...r, user_id: dashed(me), updated_at: nowIso(), created_at: existing?.created_at ?? nowIso() }, false]);
+                const allowed = table === 'plan_stops' ? c.isOwner(me, r.trip_id) : c.isMember(me, r.trip_id);
+                if (norm(owner) !== me || !allowed || (existing && norm(existing.user_id) !== me)) { c.rejected.push([table, k]); return { error: { message: `new row violates row-level security policy for table "${table}"` } }; }
+                // An upsert only sets the columns it sends: a plan stop keeps its tick.
+                const base = table === 'plan_stops' ? (existing ?? { done_at: null, done_by: null }) : {};
+                staged.push([k, { ...base, ...r, user_id: dashed(me), updated_at: nowIso(), created_at: existing?.created_at ?? r.created_at ?? nowIso() }, false]);
               }
             }
             for (const [k, row, isNew] of staged) { store.set(k, row); if (isNew) c.members.push({ trip_id: dashed(row.id), user_id: dashed(me), role: 'owner', joined_at: nowIso() }); }
@@ -84,6 +87,7 @@ export class Cloud {
         if (name === 'join_trip') { const clean = String(args.p_code).toUpperCase().replace(/[^A-Z0-9]/g, ''); const inv = c.invites.find((i) => i.code === clean); if (!inv || inv.revoked_at || inv.uses >= inv.max_uses) return err('invalid_invite'); if (!c.isMember(me, inv.trip_id)) { c.members.push({ trip_id: inv.trip_id, user_id: dashed(me), role: 'member', joined_at: nowIso() }); inv.uses++; } return { data: dashed(inv.trip_id), error: null }; }
         if (name === 'leave_trip') { if (c.isOwner(me, args.p_trip)) return err('owner_cannot_leave'); c.members = c.members.filter((m) => !(norm(m.trip_id) === norm(args.p_trip) && norm(m.user_id) === me)); return { data: null, error: null }; }
         if (name === 'remove_trip_member') { if (!c.isOwner(me, args.p_trip)) return err('forbidden'); c.members = c.members.filter((m) => !(norm(m.trip_id) === norm(args.p_trip) && norm(m.user_id) === norm(args.p_user) && m.role !== 'owner')); return { data: null, error: null }; }
+        if (name === 'set_plan_stop_done') { const st = c.plan_stops.get(norm(args.p_stop)); if (!st || !c.isMember(me, st.trip_id)) return err('forbidden'); st.done_at = args.p_done ? nowIso() : null; st.done_by = args.p_done ? dashed(me) : null; return { data: null, error: null }; }
         return err('unknown function');
       },
       storage: { from() { return {

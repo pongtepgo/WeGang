@@ -8,8 +8,8 @@ import * as Location from 'expo-location';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button, Stat } from '@/components/ui';
-import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, listPois } from '@/db/repo';
-import type { Media, MediaKind, Poi, TrackPoint, Trip, TripMember } from '@/db/types';
+import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, listPlanStops, listPois } from '@/db/repo';
+import type { Media, MediaKind, PlanStop, Poi, TrackPoint, Trip, TripMember } from '@/db/types';
 import { useI18n } from '@/i18n';
 import { addMediaToTrip } from '@/lib/add-media';
 import { formatDateTime, formatDistance, formatDuration, formatTime } from '@/lib/format';
@@ -26,6 +26,7 @@ import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/pres
 import type { ActiveRecording } from '@/location/store';
 import { getRecordingState, startRecording, stopRecording } from '@/location/tracking';
 import { useSync } from '@/sync/SyncProvider';
+import { planProgress } from '@/lib/plan';
 import { colors, radius } from '@/theme';
 
 type TimelineItem = {
@@ -54,6 +55,7 @@ export default function TripScreen() {
   const [pois, setPois] = useState<Poi[]>([]);
   const [media, setMedia] = useState<Media[]>([]);
   const [members, setMembers] = useState<TripMember[]>([]);
+  const [plan, setPlan] = useState<PlanStop[]>([]);
   const [live, setLive] = useState<LiveState | null>(null);
   const [liveBackground, setLiveBackground] = useState(true);
   const [optedOut, setOptedOut] = useState(false);
@@ -67,14 +69,16 @@ export default function TripScreen() {
   const recordingThisTrip = recording?.tripId === tripId;
 
   const load = useCallback(async () => {
-    const [tr, pts, ps, ms, mem, rec] = await Promise.all([
+    const [tr, pts, ps, ms, mem, rec, planStops] = await Promise.all([
       getTrip(db, tripId),
       getTrackPoints(db, tripId),
       listPois(db, tripId),
       listMedia(db, tripId),
       listMembers(db, tripId),
       getRecordingState(),
+      listPlanStops(db, tripId),
     ]);
+    setPlan(planStops);
     setTrip(tr);
     setPoints(pts);
     setPois(ps);
@@ -570,6 +574,18 @@ export default function TripScreen() {
             </Pressable>
           </View>
         )}
+        {trip.access_lost === 0 && (isOwner || plan.length > 0) && (
+          <Pressable
+            style={styles.planEntry}
+            onPress={() => router.push({ pathname: '/trip/[id]/plan', params: { id: String(tripId) } })}
+            accessibilityRole="button"
+          >
+            <Text style={styles.planEntryTitle}>{t('plan.entry')}</Text>
+            <Text style={styles.planEntryText}>
+              {plan.length > 0 ? t('plan.entryCount', { n: plan.length, done: planProgress(plan).done }) : t('plan.entryPlan')}
+            </Text>
+          </Pressable>
+        )}
         {shareable && (
           <View style={styles.liveBar}>
             <Text style={styles.liveText} numberOfLines={2}>
@@ -680,6 +696,9 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   chipText: { fontSize: 12, fontWeight: '700', color: colors.ink },
   chipLive: { fontSize: 10 },
+  planEntry: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: colors.surface, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
+  planEntryTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  planEntryText: { fontSize: 12, color: colors.primary, fontWeight: '700' },
   liveBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: radius.md, padding: 8 },
   liveText: { flex: 1, fontSize: 12, color: colors.ink },
   liveButtons: { flexDirection: 'row', gap: 6 },

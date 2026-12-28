@@ -200,3 +200,57 @@ export async function removeVanishedOthers(db: SQLiteDatabase, localTripId: numb
   }
   return removed;
 }
+
+// ─── trip plan ─────────────────────────────────────────────────────────────
+
+/** 'restore': the trip is new here, insert everything. 'mine': my own plan, only the ticks come from the server. 'shared': someone else's plan, follow it completely. */
+export type PlanMode = 'restore' | 'mine' | 'shared';
+
+/**
+ * Brings plan stops from the server into a local trip (caller wraps in a transaction).
+ * `rows` must be the complete plan of the trip. A tick I made here that is not sent yet (done_dirty = 1)
+ * is never overwritten. Returns how many stops were added or removed.
+ */
+export async function applyPlanStops(db: SQLiteDatabase, localTripId: number, rows: Row[], me: string, mode: PlanMode): Promise<number> {
+  let changed = 0;
+  const existing = new Map(
+    (await db.getAllAsync<{ id: number; uuid: string; done_dirty: number }>('SELECT id, uuid, done_dirty FROM plan_stops WHERE trip_id = ?', localTripId)).map((r) => [r.uuid, r])
+  );
+  for (const r of rows) {
+    const uuid = normalizeUuid(r.id);
+    const doneAt: number | null = r.done_at ? ms(r.done_at) : null;
+    const doneBy: string | null = doneAt !== null && r.done_by ? authorOf(r.done_by, me) : null;
+    const ex = existing.get(uuid);
+    if (!ex) {
+      if (mode === 'mine') continue; // deleted here (or not mine to bring back): leave it
+      await db.runAsync(
+        `INSERT INTO plan_stops (uuid, trip_id, kind, title, note, lat, lng, position, planned_at, done_at, done_by, done_dirty, dirty, on_server, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)`,
+        uuid, localTripId, r.kind, r.title, r.note ?? '', r.lat, r.lng, r.position, r.planned_at ? ms(r.planned_at) : null, doneAt, doneBy, ms(r.created_at)
+      );
+      changed++;
+      continue;
+    }
+    if (mode === 'shared') {
+      await db.runAsync(
+        'UPDATE plan_stops SET kind = ?, title = ?, note = ?, lat = ?, lng = ?, position = ?, planned_at = ? WHERE id = ?',
+        r.kind, r.title, r.note ?? '', r.lat, r.lng, r.position, r.planned_at ? ms(r.planned_at) : null, ex.id
+      );
+    }
+    if (ex.done_dirty === 0) await db.runAsync('UPDATE plan_stops SET done_at = ?, done_by = ? WHERE id = ?', doneAt, doneBy, ex.id);
+  }
+  if (mode === 'shared') {
+    const keep = new Set(rows.map((r) => normalizeUuid(r.id)));
+    for (const [uuid, ex] of existing) {
+      if (keep.has(uuid)) continue;
+      await db.runAsync('DELETE FROM plan_stops WHERE id = ?', ex.id);
+      changed++;
+    }
+  }
+  return changed;
+}
+
+/** The complete plan of a server trip, in order. */
+export async function fetchPlan(client: SupabaseClient, serverTripId: string): Promise<Row[]> {
+  return fetchAll((from, to) => client.from('plan_stops').select('*').eq('trip_id', serverTripId).order('position').order('id').range(from, to));
+}

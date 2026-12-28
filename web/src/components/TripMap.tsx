@@ -1,9 +1,10 @@
 import { AdvancedMarker, APIProvider, InfoWindow, Map, Pin, useMap } from '@vis.gl/react-google-maps';
 import { useEffect, useMemo } from 'react';
 import { freshness } from '../../../src/live/logic.ts';
+import { PLAN_KIND_STYLE } from '../../../src/lib/plan.ts';
 import { useI18n } from '../lib/i18n';
 import { initialOf } from '../lib/people';
-import type { MediaItem, Person, Place, TripData } from '../lib/types';
+import type { MediaItem, PlanItem, Person, Place, TripData } from '../lib/types';
 
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 const MAP_ID = (import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string | undefined) || 'DEMO_MAP_ID';
@@ -17,6 +18,8 @@ type Props = {
   selectedPlace: Place | null;
   onSelectPlace: (p: Place | null) => void;
   onOpenMedia: (m: MediaItem) => void;
+  selectedStop: PlanItem | null;
+  onSelectStop: (s: PlanItem | null) => void;
   now: number;
   ageLabel: (updatedAt: number) => string;
   /** This browser's location (signed-in viewer who asked for it), shown when the app is not sharing mine. */
@@ -33,7 +36,7 @@ export function TripMap(props: Props) {
   );
 }
 
-function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMedia, now, ageLabel, myPos }: Props) {
+function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMedia, selectedStop, onSelectStop, now, ageLabel, myPos }: Props) {
   const { t } = useI18n();
   const colorOf = (by: string) => people.get(by)?.color ?? '#868e96';
   const nameOf = (by: string) => people.get(by)?.name ?? t('trip.unknown');
@@ -47,9 +50,13 @@ function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMed
         gestureHandling="greedy"
         disableDefaultUI={false}
         clickableIcons={false}
-        onClick={() => onSelectPlace(null)}
+        onClick={() => {
+          onSelectPlace(null);
+          onSelectStop(null);
+        }}
       >
         <Routes data={data} colorOf={colorOf} />
+        <PlanPath plan={data.plan} />
         <FitOnce data={data} />
         <FocusOn focus={focus} />
         {data.places.map((p) => (
@@ -76,6 +83,20 @@ function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMed
             </AdvancedMarker>
           );
         })}
+        {data.plan.map((p, i) => (
+          <AdvancedMarker key={p.id} position={{ lat: p.lat, lng: p.lng }} title={p.title} zIndex={p.doneAt === null ? 500 : 400} onClick={() => onSelectStop(p)}>
+            <div className="plan-marker" style={{ background: PLAN_KIND_STYLE[p.kind].color, opacity: p.doneAt === null ? 1 : 0.55 }}>{i + 1}</div>
+          </AdvancedMarker>
+        ))}
+        {selectedStop && (
+          <InfoWindow position={{ lat: selectedStop.lat, lng: selectedStop.lng }} onCloseClick={() => onSelectStop(null)} pixelOffset={[0, -18]}>
+            <div className="info">
+              <strong>{PLAN_KIND_STYLE[selectedStop.kind].emoji} {selectedStop.title}</strong>
+              <small>{t(`plan.kind.${selectedStop.kind}`)}</small>
+              {selectedStop.note && <p>{selectedStop.note}</p>}
+            </div>
+          </InfoWindow>
+        )}
         {myPos && !live.some((l) => people.get(l.by)?.me) && (
           <AdvancedMarker position={myPos} title={t('trip.you')} zIndex={1001}>
             <div className="me-marker" />
@@ -116,6 +137,23 @@ function Routes({ data, colorOf }: { data: TripData; colorOf: (by: string) => st
   return null;
 }
 
+/** The planned route: a dashed line from stop to stop, in plan order. */
+function PlanPath({ plan }: { plan: PlanItem[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map || plan.length < 2) return;
+    const line = new google.maps.Polyline({
+      map,
+      path: plan.map((p) => ({ lat: p.lat, lng: p.lng })),
+      strokeOpacity: 0,
+      clickable: false,
+      icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: '#2f6fdb', scale: 3 }, offset: '0', repeat: '14px' }],
+    });
+    return () => line.setMap(null);
+  }, [map, plan]);
+  return null;
+}
+
 /** Fits everything into view the first time the trip loads. */
 function FitOnce({ data }: { data: TripData }) {
   const map = useMap();
@@ -123,6 +161,7 @@ function FitOnce({ data }: { data: TripData }) {
     const list: google.maps.LatLngLiteral[] = [];
     data.routes.forEach((r) => r.points.forEach((p) => list.push({ lat: p.lat, lng: p.lng })));
     data.places.forEach((p) => list.push({ lat: p.lat, lng: p.lng }));
+    data.plan.forEach((p) => list.push({ lat: p.lat, lng: p.lng }));
     data.media.forEach((m) => m.lat !== null && m.lng !== null && list.push({ lat: m.lat, lng: m.lng }));
     (data.live ?? []).forEach((l) => list.push({ lat: l.lat, lng: l.lng }));
     return list;

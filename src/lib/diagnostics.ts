@@ -42,6 +42,10 @@ export async function buildDiagnostics(db: SQLiteDatabase, { client, userId, las
            (SELECT COUNT(*) FROM media WHERE dirty > 0 AND author_id IS NULL) AS media,
            (SELECT COUNT(*) FROM media WHERE remote_path IS NULL AND author_id IS NULL) AS files`);
   add(`waiting to upload: points=${pending?.points} places=${pending?.pois} media=${pending?.media} files=${pending?.files}`);
+  const plan = await db.getFirstAsync<{ total: number; waiting: number; ticks: number }>(
+    'SELECT COUNT(*) AS total, COALESCE(SUM(dirty > 0), 0) AS waiting, COALESCE(SUM(done_dirty = 1), 0) AS ticks FROM plan_stops'
+  );
+  add(`plan stops: ${plan?.total ?? 0} (waiting to upload: ${plan?.waiting ?? 0}, ticks waiting: ${plan?.ticks ?? 0})`);
   const deletes = await db.getAllAsync<{ kind: string; n: number }>('SELECT kind, COUNT(*) AS n FROM pending_deletes GROUP BY kind');
   const live = await db.getAllAsync<{ key: string; value: string | null }>("SELECT key, value FROM kv WHERE key LIKE 'live.%' OR key = 'location.service'");
   const liveState = live.find((r) => r.key === 'live.state')?.value;

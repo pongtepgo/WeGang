@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 export const DB_NAME = 'wegang.db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export const MIGRATION_V1_SQL = `
   CREATE TABLE IF NOT EXISTS kv (
@@ -127,6 +127,47 @@ export const MIGRATION_V3_SQL = `
   );
 `;
 
+/**
+ * v4: trip plan.
+ *  - plan_stops: stops planned before the trip (start, meeting point, sights, rest, fuel, destination, other).
+ *    The owner writes them (dirty / on_server like other synced rows); members only receive them.
+ *    done_at / done_by: ticked as reached, by anyone in the trip. done_by is a user id (32 hex), NULL = me.
+ *    done_dirty = 1: the tick changed here and still has to be sent (a separate server call, because
+ *    members may tick but not edit).
+ *  - pending_deletes.kind 'plan': a stop deleted here that still exists on the server
+ */
+export const MIGRATION_V4_SQL = `
+  CREATE TABLE IF NOT EXISTS plan_stops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid TEXT NOT NULL,
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    position INTEGER NOT NULL,
+    planned_at INTEGER,
+    done_at INTEGER,
+    done_by TEXT,
+    done_dirty INTEGER NOT NULL DEFAULT 0,
+    dirty INTEGER NOT NULL DEFAULT 1,
+    on_server INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_plan_stops_uuid ON plan_stops(uuid);
+  CREATE INDEX IF NOT EXISTS idx_plan_stops_trip ON plan_stops(trip_id, position);
+  ALTER TABLE pending_deletes RENAME TO pending_deletes_v3;
+  CREATE TABLE pending_deletes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('trip', 'poi', 'media', 'leave', 'plan')),
+    uuid TEXT NOT NULL,
+    remote_path TEXT
+  );
+  INSERT INTO pending_deletes (id, kind, uuid, remote_path) SELECT id, kind, uuid, remote_path FROM pending_deletes_v3;
+  DROP TABLE pending_deletes_v3;
+`;
+
 /** Runs once per app start on the provider's connection. Creates/migrates tables. */
 export async function migrateDb(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
@@ -138,6 +179,7 @@ export async function migrateDb(db: SQLiteDatabase) {
     if (current < 1) await txn.execAsync(MIGRATION_V1_SQL);
     if (current < 2) await txn.execAsync(MIGRATION_V2_SQL);
     if (current < 3) await txn.execAsync(MIGRATION_V3_SQL);
+    if (current < 4) await txn.execAsync(MIGRATION_V4_SQL);
     await txn.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
   });
 }

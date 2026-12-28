@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ageParts } from '../../../src/live/logic.ts';
+import { directionsUrl, PLAN_KIND_STYLE, plannedDistance, planProgress } from '../../../src/lib/plan.ts';
 import { routeDistance } from '../lib/geo';
 import { useI18n } from '../lib/i18n';
 import { initialOf } from '../lib/people';
-import type { MediaItem, Person, Place, TripData } from '../lib/types';
+import type { MediaItem, PlanItem, Person, Place, TripData } from '../lib/types';
 import { MediaViewer } from './MediaViewer';
 import { TripMap, type Focus } from './TripMap';
 
@@ -14,10 +15,12 @@ export function TripView({ data, notice, top, now }: { data: TripData; notice?: 
   const people = useMemo(() => new Map(data.people.map((p) => [p.key, p])), [data.people]);
   const [focus, setFocus] = useState<Focus>(null);
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
+  const [selectedStop, setSelectedStop] = useState<PlanItem | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
   const distance = useMemo(() => routeDistance(data.routes), [data.routes]);
+  const planDistance = useMemo(() => plannedDistance(data.plan.map((p) => ({ position: p.position, lat: p.lat, lng: p.lng }))), [data.plan]);
   const photos = data.media.filter((m) => m.kind === 'photo').length;
   const videos = data.media.length - photos;
   const ageLabel = (updatedAt: number) => {
@@ -127,12 +130,45 @@ export function TripView({ data, notice, top, now }: { data: TripData; notice?: 
             selectedPlace={selectedPlace}
             onSelectPlace={setSelectedPlace}
             onOpenMedia={(m) => setViewerIndex(data.media.indexOf(m))}
+            selectedStop={selectedStop}
+            onSelectStop={setSelectedStop}
             now={now}
             ageLabel={ageLabel}
             myPos={myPos}
           />
         </div>
         <section className="timeline">
+          {data.plan.length > 0 && (
+            <div className="plan">
+              <h2>🗺️ {t('plan.title')}</h2>
+              <p className="muted">
+                {t('plan.summary', {
+                  n: data.plan.length,
+                  done: planProgress(data.plan.map((p) => ({ position: p.position, done_at: p.doneAt }))).done,
+                  distance: planDistance >= 1000 ? `${(planDistance / 1000).toFixed(1)} km` : `${Math.round(planDistance)} m`,
+                })}
+              </p>
+              {data.plan.map((p, i) => {
+                const by = p.doneBy ? people.get(p.doneBy) : undefined;
+                const when = (ms: number) => new Date(ms).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+                return (
+                  <div key={p.id} className={`stop${p.doneAt !== null ? ' done' : ''}`}>
+                    <button className="entry" onClick={() => { setSelectedStop(p); focusOn(p.lat, p.lng); }}>
+                      <span className="stop-num" style={{ background: PLAN_KIND_STYLE[p.kind].color }}>{i + 1}</span>
+                      <span className="entry-text">
+                        <strong>{PLAN_KIND_STYLE[p.kind].emoji} {p.title}</strong>
+                        <small>{t(`plan.kind.${p.kind}`)}</small>
+                        {p.plannedAt !== null && <small>🕒 {t('plan.planned', { time: when(p.plannedAt) })}</small>}
+                        {p.note && <span className="muted clamp">{p.note}</span>}
+                        {p.doneAt !== null && <small className="ok">✓ {by ? t('plan.reachedBy', { time: when(p.doneAt), name: by.name }) : t('plan.reached', { time: when(p.doneAt) })}</small>}
+                      </span>
+                    </button>
+                    <a className="nav" href={directionsUrl(p.lat, p.lng)} target="_blank" rel="noreferrer">➤ {t('plan.navigate')}</a>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <h2>{t('trip.timeline')}</h2>
           {days.length === 0 && <p className="muted">{t('trip.emptyTimeline')}</p>}
           {days.map((g) => (

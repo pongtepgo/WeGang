@@ -65,6 +65,8 @@ Deno.serve(async (req) => {
       .map(({ path, ...m }) => ({ ...m, url: urls.get(path) })),
     routes: data.show_routes ? publicRoutes((data.points ?? []) as SharedPoint[], data.trim_route_ends) : [],
     show_routes: data.show_routes,
+    show_plan: data.show_plan === true,
+    plan: data.show_plan === true ? (data.plan ?? []) : [],
     trim_route_ends: data.trim_route_ends,
     expires_in: SIGNED_URL_SECONDS,
   });

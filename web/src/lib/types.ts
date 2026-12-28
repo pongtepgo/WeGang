@@ -19,6 +19,21 @@ export type MediaItem = {
   durationMs: number | null;
   by: string;
 };
+import type { PlanKindName } from '../../../src/lib/plan.ts';
+
+export type PlanItem = {
+  id: string;
+  kind: PlanKindName;
+  title: string;
+  note: string;
+  lat: number;
+  lng: number;
+  position: number;
+  plannedAt: number | null;
+  doneAt: number | null;
+  /** Person key of who ticked it (signed-in view only). */
+  doneBy: string | null;
+};
 export type RoutePoint = { lat: number; lng: number; at: number };
 export type Route = { key: string; by: string; points: RoutePoint[] };
 export type LivePosition = { by: string; lat: number; lng: number; updatedAt: number };
@@ -30,6 +45,8 @@ export type TripData = {
   places: Place[];
   media: MediaItem[];
   routes: Route[];
+  /** Planned stops in order (empty when there is no plan, or the owner did not share it on a public link). */
+  plan: PlanItem[];
   /** null = not available (public link) */
   live: LivePosition[] | null;
   /** Photo/video URLs stop working after this time (ms). */
