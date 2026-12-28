@@ -15,6 +15,8 @@ export function TripView({ data, notice, top, now }: { data: TripData; notice?: 
   const [focus, setFocus] = useState<Focus>(null);
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
   const distance = useMemo(() => routeDistance(data.routes), [data.routes]);
   const photos = data.media.filter((m) => m.kind === 'photo').length;
   const videos = data.media.length - photos;
@@ -39,11 +41,35 @@ export function TripView({ data, notice, top, now }: { data: TripData; notice?: 
   }, [data.places, data.media, locale]);
 
   function focusPerson(p: Person) {
+    setHint(null);
     const live = data.live?.find((l) => l.by === p.key);
     if (live) return focusOn(live.lat, live.lng);
+    // Signed-in viewer without a shared position: use this browser's location for "me".
+    if (p.me && data.live !== null && 'geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setMyPos(here);
+          focusOn(here.lat, here.lng);
+        },
+        () => showLastRoutePoint(p, t('trip.locationDenied')),
+        { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 }
+      );
+      return;
+    }
+    showLastRoutePoint(p, null);
+  }
+
+  function showLastRoutePoint(p: Person, reason: string | null) {
     const route = [...data.routes].reverse().find((r) => r.by === p.key);
     const last = route?.points[route.points.length - 1];
-    if (last) focusOn(last.lat, last.lng, 15);
+    const notSharing = data.live === null ? null : t('trip.notSharing', { name: p.name });
+    if (last) {
+      focusOn(last.lat, last.lng, 15);
+      setHint([reason ?? notSharing, t('trip.showingLastRoutePoint')].filter(Boolean).join(' · '));
+    } else {
+      setHint([reason ?? notSharing, t('trip.noPositionYet', { name: p.name })].filter(Boolean).join(' · '));
+    }
   }
 
   const span = useMemo(() => {
@@ -90,6 +116,7 @@ export function TripView({ data, notice, top, now }: { data: TripData; notice?: 
             })}
           </div>
         )}
+        {hint && <p className="hint">{hint}</p>}
       </header>
       <div className="trip-body">
         <div className="map-wrap">
@@ -102,6 +129,7 @@ export function TripView({ data, notice, top, now }: { data: TripData; notice?: 
             onOpenMedia={(m) => setViewerIndex(data.media.indexOf(m))}
             now={now}
             ageLabel={ageLabel}
+            myPos={myPos}
           />
         </div>
         <section className="timeline">

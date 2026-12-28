@@ -19,6 +19,8 @@ type Props = {
   onOpenMedia: (m: MediaItem) => void;
   now: number;
   ageLabel: (updatedAt: number) => string;
+  /** This browser's location (signed-in viewer who asked for it), shown when the app is not sharing mine. */
+  myPos?: { lat: number; lng: number } | null;
 };
 
 export function TripMap(props: Props) {
@@ -31,7 +33,7 @@ export function TripMap(props: Props) {
   );
 }
 
-function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMedia, now, ageLabel }: Props) {
+function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMedia, now, ageLabel, myPos }: Props) {
   const { t } = useI18n();
   const colorOf = (by: string) => people.get(by)?.color ?? '#868e96';
   const nameOf = (by: string) => people.get(by)?.name ?? t('trip.unknown');
@@ -74,6 +76,11 @@ function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMed
             </AdvancedMarker>
           );
         })}
+        {myPos && !live.some((l) => people.get(l.by)?.me) && (
+          <AdvancedMarker position={myPos} title={t('trip.you')} zIndex={1001}>
+            <div className="me-marker" />
+          </AdvancedMarker>
+        )}
         {selectedPlace && (
           <InfoWindow position={{ lat: selectedPlace.lat, lng: selectedPlace.lng }} onCloseClick={() => onSelectPlace(null)} pixelOffset={[0, -36]}>
             <div className="info">

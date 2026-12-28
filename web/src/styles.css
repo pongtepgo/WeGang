@@ -82,3 +82,5 @@ footer { text-align: center; padding: 24px; font-size: 12px; }
   .map-wrap { position: static; }
   .map { height: 55vh; }
 }
+.hint { background: #fff4e6; color: #a8590a; border-radius: 10px; padding: 8px 12px; font-size: 14px; display: inline-block; margin: 0 0 12px; }
+.me-marker { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.25); }
