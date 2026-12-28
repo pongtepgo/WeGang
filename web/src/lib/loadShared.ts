@@ -23,6 +23,8 @@ export async function loadSharedTrip(token: string, unknownName: string): Promis
   if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('not_configured');
   const res = await fetch(`${SUPABASE_URL}/functions/v1/shared-trip?token=${encodeURIComponent(token)}`, {
     headers: { apikey: SUPABASE_KEY },
+    // Never reuse an old answer: a revoked link must stop working on the next refresh.
+    cache: 'no-store',
   });
   if (res.status === 404) throw new NotFoundError();
   if (!res.ok) throw new Error(`http_${res.status}`);
