@@ -19,8 +19,8 @@ type SyncValue = {
   /** Increases whenever a sync or restore changed local data, so screens can reload. */
   dataVersion: number;
   pending: PendingCounts | null;
-  /** Runs a sync now (manual button). */
-  syncNow: () => Promise<void>;
+  /** Runs a sync now. Waits for a sync that is already running, then runs again so the latest changes are included. */
+  syncNow: () => Promise<SyncSummary | null>;
   /** Downloads backed-up trips that are missing on this device. Returns null if nothing could run. */
   restoreNow: () => Promise<RestoreSummary | null>;
   /** Asks for a sync soon; skipped if one just ran. Safe to call often. */
@@ -44,66 +44,82 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingCounts | null>(null);
   const [lastPull, setLastPull] = useState<PullSummary | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
-  const runningRef = useRef(false);
+  const inflightRef = useRef<Promise<unknown> | null>(null);
   const lastAttemptRef = useRef(0);
 
   const refreshPending = useCallback(async () => {
     setPending(await getPendingCounts(db));
   }, [db]);
 
-  const syncNow = useCallback(async () => {
-    if (!supabase || !userId || runningRef.current) return;
-    runningRef.current = true;
-    lastAttemptRef.current = Date.now();
-    setSyncing(true);
+  /** Runs one sync/restore at a time; a caller that arrives while one is running waits and then runs its own. */
+  const exclusive = useCallback(async <T,>(job: () => Promise<T>): Promise<T> => {
+    while (inflightRef.current) await inflightRef.current.catch(() => undefined);
+    const run = job();
+    inflightRef.current = run;
     try {
-      // Pull first: it also discovers trips I lost access to, so the upload step does not try to write to them.
-      const pulled: PullSummary = await pullSharedTrips(db, supabase, userId, setStep);
-      setLastPull(pulled);
-      const offline = pulled.errors.some((e) => /network request failed|failed to fetch|timed out/i.test(e));
-      const summary = offline
-        ? { deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0, errors: [] as string[] }
-        : await runSync(db, supabase, userId, setStep);
-      summary.errors.push(...pulled.errors.map((e) => `pull: ${e}`));
-      setLastSummary(summary);
-      if (summary.errors.length === 0) {
-        const now = Date.now();
-        setLastSyncAt(now);
-        await setKv(db, KV_LAST_SYNC, String(now));
-      }
-    } catch (e) {
-      setLastSummary({
-        deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0,
-        errors: [e instanceof Error ? e.message : String(e)],
-      });
+      return await run;
     } finally {
-      runningRef.current = false;
-      setStep(null);
-      setSyncing(false);
-      setDataVersion((v) => v + 1);
-      await refreshPending();
+      if (inflightRef.current === run) inflightRef.current = null;
     }
-  }, [db, userId, refreshPending]);
+  }, []);
+
+  const syncNow = useCallback(async (): Promise<SyncSummary | null> => {
+    if (!supabase || !userId) return null;
+    const client = supabase;
+    return exclusive(async () => {
+      lastAttemptRef.current = Date.now();
+      setSyncing(true);
+      const failed = (message: string): SyncSummary => ({
+        deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0, errors: [message],
+      });
+      let summary: SyncSummary;
+      try {
+        // Pull first: it also discovers trips I lost access to, so the upload step does not try to write to them.
+        const pulled: PullSummary = await pullSharedTrips(db, client, userId, setStep);
+        setLastPull(pulled);
+        const offline = pulled.errors.some((e) => /network request failed|failed to fetch|timed out/i.test(e));
+        summary = offline
+          ? { deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0, errors: [] }
+          : await runSync(db, client, userId, setStep);
+        summary.errors.push(...pulled.errors.map((e) => `pull: ${e}`));
+        if (summary.errors.length === 0) {
+          const now = Date.now();
+          setLastSyncAt(now);
+          await setKv(db, KV_LAST_SYNC, String(now));
+        }
+      } catch (e) {
+        summary = failed(e instanceof Error ? e.message : String(e));
+      } finally {
+        setStep(null);
+        setSyncing(false);
+        setDataVersion((v) => v + 1);
+        await refreshPending();
+      }
+      setLastSummary(summary);
+      return summary;
+    });
+  }, [db, userId, refreshPending, exclusive]);
 
   const restoreNow = useCallback(async (): Promise<RestoreSummary | null> => {
-    if (!supabase || !userId || runningRef.current) return null;
-    runningRef.current = true;
-    setSyncing(true);
-    try {
-      return await restoreFromCloud(db, supabase, userId, setStep);
-    } catch (e) {
-      return { trips: 0, pois: 0, media: 0, points: 0, files: 0, errors: [e instanceof Error ? e.message : String(e)] };
-    } finally {
-      runningRef.current = false;
-      setStep(null);
-      setSyncing(false);
-      setDataVersion((v) => v + 1);
-      await refreshPending();
-    }
-  }, [db, userId, refreshPending]);
+    if (!supabase || !userId) return null;
+    const client = supabase;
+    return exclusive(async () => {
+      setSyncing(true);
+      try {
+        return await restoreFromCloud(db, client, userId, setStep);
+      } catch (e) {
+        return { trips: 0, pois: 0, media: 0, points: 0, files: 0, errors: [e instanceof Error ? e.message : String(e)] };
+      } finally {
+        setStep(null);
+        setSyncing(false);
+        setDataVersion((v) => v + 1);
+        await refreshPending();
+      }
+    });
+  }, [db, userId, refreshPending, exclusive]);
 
   const requestSync = useCallback(() => {
-    if (Date.now() - lastAttemptRef.current < AUTO_MIN_INTERVAL_MS) return;
+    if (inflightRef.current || Date.now() - lastAttemptRef.current < AUTO_MIN_INTERVAL_MS) return;
     syncNow();
   }, [syncNow]);
 

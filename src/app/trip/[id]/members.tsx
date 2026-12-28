@@ -69,9 +69,12 @@ export default function MembersScreen() {
       let current = trip;
       if (current.on_server !== 1) {
         setStatus(t('group.backingUp'));
-        await sync.syncNow();
+        const summary = await sync.syncNow();
         const refreshed = await getTrip(db, tripId);
-        if (!refreshed || refreshed.on_server !== 1) throw new Error('Network request failed');
+        if (!refreshed || refreshed.on_server !== 1) {
+          setStatus(`${t('group.backupFailed')}${detail(summary?.errors[0])}`);
+          return;
+        }
         current = refreshed;
         setTrip(refreshed);
       }
@@ -80,10 +83,15 @@ export default function MembersScreen() {
       setStatus(null);
       await reload();
     } catch (e) {
-      setStatus(t(groupErrorKey(e)));
+      setStatus(`${t(groupErrorKey(e))}${detail(e instanceof Error ? e.message : String(e))}`);
     } finally {
       setBusy(null);
     }
+  }
+
+  /** Technical detail line under a friendly message, to make problems easy to report. */
+  function detail(message: string | undefined): string {
+    return message ? `\n${t('group.details', { message: message.slice(0, 160) })}` : '';
   }
 
   async function sendCode(code: string) {

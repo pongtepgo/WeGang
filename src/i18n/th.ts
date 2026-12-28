@@ -157,6 +157,8 @@ export const th: Record<StringKey, string> = {
   'group.joinSignIn': 'ล็อกอินด้วย Google ก่อน เพื่อเข้าร่วมทริป',
   'group.forbidden': 'เฉพาะเจ้าของทริปเท่านั้นที่ทำได้',
   'group.actionFailed': 'ทำรายการไม่สำเร็จ กรุณาลองอีกครั้ง',
+  'group.backupFailed': 'ยังสำรองทริปนี้ขึ้นเซิร์ฟเวอร์ไม่สำเร็จ จึงแชร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตและการล็อกอินแล้วลองอีกครั้ง',
+  'group.details': 'รายละเอียด: {message}',
   'group.people': '{n} คน',
   'group.sharedBy': 'แชร์โดย {name}',
   'group.groupBadge': 'ทริปกลุ่ม',

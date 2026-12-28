@@ -155,6 +155,8 @@ export const en = {
   'group.joinSignIn': 'Sign in with Google to join a trip.',
   'group.forbidden': 'Only the trip owner can do that.',
   'group.actionFailed': 'That did not work. Please try again.',
+  'group.backupFailed': 'Could not back up this trip yet, so it cannot be shared. Check your connection and sign-in, then try again.',
+  'group.details': 'Details: {message}',
   'group.people': '{n} people',
   'group.sharedBy': 'Shared by {name}',
   'group.groupBadge': 'Group',
