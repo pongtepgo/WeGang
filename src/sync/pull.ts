@@ -72,7 +72,15 @@ export async function pullSharedTrips(
       }
     }
 
-    // 2. Trips already on this device.
+    // 2. Trips I had lost access to that are readable again (for example I joined again with a new code):
+    //    syncing resumes, and everything is pulled again because friends may have added content meanwhile.
+    await db.runAsync(
+      `UPDATE trips SET access_lost = 0, pulled_at = NULL
+       WHERE access_lost = 1 AND owner_id IS NOT NULL AND uuid IN (${[...serverByUuid.keys()].map(() => '?').join(',') || "''"})`,
+      [...serverByUuid.keys()]
+    );
+
+    // 3. Trips already on this device.
     const locals = await db.getAllAsync<Trip>('SELECT * FROM trips WHERE on_server = 1 AND access_lost = 0');
     for (const local of locals) {
       const server = serverByUuid.get(local.uuid);

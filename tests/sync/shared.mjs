@@ -216,4 +216,15 @@ await test('a permission failure on a trip I can see is reported, not "healed" i
   assert.equal(r.s.reidentified, 0); assert.ok(r.s.errors.some((e) => /row-level security/.test(e)), JSON.stringify(r.s.errors)); assert.equal(cloud.trips.size, 1);
 });
 
+await test('a removed member who joins again gets syncing back, with what was added meanwhile', async () => {
+  const { cloud, da, db, tripUuid } = await aliceAndBob(); await sync(db, cloud, B);
+  await groups.removeMember(cloud.client(A), tripUuid, B); await sync(db, cloud, B);
+  assert.equal((await db.getFirstAsync('SELECT access_lost FROM trips')).access_lost, 1);
+  const ta = (await da.getFirstAsync('SELECT id FROM trips')).id; await repo.createPoi(da, { tripId: ta, title: 'Added while Bob was out', note: '', lat: 2, lng: 2 }); await sync(da, cloud, A);
+  const code = await groups.createInvite(cloud.client(A), tripUuid); await groups.joinTrip(cloud.client(B), code);
+  const r = await sync(db, cloud, B); assert.deepEqual(r.p.errors, []); assert.deepEqual(r.s.errors, []);
+  assert.equal((await db.getFirstAsync('SELECT access_lost FROM trips')).access_lost, 0);
+  assert.ok(await db.getFirstAsync("SELECT 1 FROM pois WHERE title = 'Added while Bob was out'"));
+});
+
 console.log(`\n${passed} passed`);
