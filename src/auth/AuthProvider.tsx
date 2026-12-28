@@ -76,8 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const deleteAccount = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
     if (!supabase) return { ok: false, message: 'not_configured' };
     await stopSharing({ optOut: false }).catch(() => undefined);
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return { ok: false, message: 'not_authenticated' };
+    // Refresh the session so the token is definitely current.
+    const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+    const session = refreshed?.session;
+    if (refreshErr || !session?.access_token) {
+      console.warn('[WeGang] deleteAccount: no valid session', refreshErr?.message);
+      return { ok: false, message: 'not_authenticated' };
+    }
     // Use the supabase client's own URL/key instead of process.env, which may be undefined at runtime.
     const clientUrl = (supabase as unknown as { supabaseUrl: string }).supabaseUrl;
     const clientKey = (supabase as unknown as { supabaseKey: string }).supabaseKey;
