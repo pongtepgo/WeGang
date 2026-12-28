@@ -6,7 +6,7 @@ export const dashedSql = (s) => s.replace(/'/g, "''");
 
 // Runs SQL as a given identity: role 'authenticated' with a user id, 'anon', or 'admin' (postgres, bypasses RLS).
 export function run(who, sql) {
-  const prefix = who === 'admin' ? '' : who === 'anon' ? "set role anon; set request.jwt.claim.sub = ''; " : `set role authenticated; set request.jwt.claim.sub = '${who}'; `;
+  const prefix = who === 'admin' ? '' : who === 'service' ? "set role service_role; " : who === 'anon' ? "set role anon; set request.jwt.claim.sub = ''; " : `set role authenticated; set request.jwt.claim.sub = '${who}'; `;
   try {
     const out = execFileSync('docker', ['exec', '-i', process.env.PG_CONTAINER ?? 'wegang-pgtest', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-c', prefix + sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     // psql prints command tags (e.g. "SET") for non-select statements; keep only the last statement's rows.

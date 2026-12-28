@@ -1,8 +1,9 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
+import { ShareLinkCard } from '@/components/ShareLinkCard';
 import { Button, Card } from '@/components/ui';
 import { deleteTrip, getTrip, listMembers } from '@/db/repo';
 import type { Trip, TripMember } from '@/db/types';
@@ -11,7 +12,7 @@ import { formatDateTime } from '@/lib/format';
 import { groupErrorKey } from '@/lib/group-errors';
 import { buildMemberViews, normalizeUserId, viewFor } from '@/lib/members';
 import { supabase } from '@/lib/supabase';
-import { createInvite, formatInviteCode, listInvites, removeMember, revokeInvite, type Invite } from '@/sync/groups';
+import { createInvite, formatInviteCode, listInvites, memberWebUrl, removeMember, revokeInvite, type Invite } from '@/sync/groups';
 import { useSync } from '@/sync/SyncProvider';
 import { colors } from '@/theme';
 
@@ -69,6 +70,14 @@ export default function MembersScreen() {
     [members, auth.user?.id, t]
   );
 
+  /** Backs the trip up first if needed (links and invites need it on the server). Returns its uuid or null. */
+  async function ensureUploaded(): Promise<string | null> {
+    if (trip?.on_server === 1) return trip.uuid;
+    await sync.syncNow();
+    const refreshed = await getTrip(db, tripId);
+    if (refreshed) setTrip(refreshed);
+    return refreshed?.on_server === 1 ? refreshed.uuid : null;
+  }
   async function createCode() {
     if (!supabase || !trip) return;
     setBusy('invite');
@@ -256,6 +265,15 @@ export default function MembersScreen() {
         </>
       )}
 
+      {isOwner && signedIn && (
+        <>
+          <Text style={styles.section}>{t('share.title')}</Text>
+          <ShareLinkCard trip={trip} ensureUploaded={ensureUploaded} />
+        </>
+      )}
+      {signedIn && trip.on_server === 1 && trip.access_lost === 0 && memberWebUrl(trip.uuid) && (
+        <Button label={t('share.openWeb')} variant="secondary" onPress={() => Linking.openURL(memberWebUrl(trip.uuid)!)} />
+      )}
       {!isOwner && trip.access_lost === 0 && (
         <Button label={t('group.leave')} variant="danger" onPress={leave} loading={busy === 'leave'} />
       )}

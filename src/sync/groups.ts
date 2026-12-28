@@ -69,3 +69,39 @@ export function formatInviteCode(code: string): string {
   const clean = code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   return clean.length === 10 ? `${clean.slice(0, 5)}-${clean.slice(5)}` : clean;
 }
+
+// ─── public web links (Phase 5) ─────────────────────────────────────────────
+
+export type ShareLink = { token: string; show_routes: boolean; trim_route_ends: boolean; created_at: string };
+
+/** The trip's public link, if any (only the owner can read it). */
+export async function getShareLink(client: SupabaseClient, tripUuid: string): Promise<ShareLink | null> {
+  const { data, error } = await client
+    .from('trip_share_links')
+    .select('token,show_routes,trim_route_ends,created_at')
+    .eq('trip_id', tripUuid)
+    .maybeSingle();
+  if (error) throw toFailure(error);
+  return (data as ShareLink | null) ?? null;
+}
+
+/** Creates the trip's public link, replacing any previous one (the old URL stops working). */
+export async function createShareLink(client: SupabaseClient, tripUuid: string, showRoutes: boolean, trimRouteEnds: boolean): Promise<string> {
+  const { data, error } = await client.rpc('create_share_link', {
+    p_trip: tripUuid,
+    p_show_routes: showRoutes,
+    p_trim_route_ends: trimRouteEnds,
+  });
+  if (error || typeof data !== 'string') throw toFailure(error);
+  return data;
+}
+
+export async function revokeShareLink(client: SupabaseClient, tripUuid: string): Promise<void> {
+  const { error } = await client.rpc('revoke_share_link', { p_trip: tripUuid });
+  if (error) throw toFailure(error);
+}
+
+const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
+/** Null until EXPO_PUBLIC_WEB_URL is set. */
+export const shareUrl = (token: string) => (WEB_URL ? `${WEB_URL}/s/${token}` : null);
+export const memberWebUrl = (tripUuid: string) => (WEB_URL ? `${WEB_URL}/trip/${tripUuid}` : null);

@@ -1,0 +1,159 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { ageParts } from '../../../src/live/logic.ts';
+import { routeDistance } from '../lib/geo';
+import { useI18n } from '../lib/i18n';
+import { initialOf } from '../lib/people';
+import type { MediaItem, Person, Place, TripData } from '../lib/types';
+import { MediaViewer } from './MediaViewer';
+import { TripMap, type Focus } from './TripMap';
+
+type Item = { kind: 'place'; at: number; place: Place } | { kind: 'media'; at: number; media: MediaItem };
+
+export function TripView({ data, notice, top, now }: { data: TripData; notice?: ReactNode; top?: ReactNode; now: number }) {
+  const { t, locale } = useI18n();
+  const people = useMemo(() => new Map(data.people.map((p) => [p.key, p])), [data.people]);
+  const [focus, setFocus] = useState<Focus>(null);
+  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const distance = useMemo(() => routeDistance(data.routes), [data.routes]);
+  const photos = data.media.filter((m) => m.kind === 'photo').length;
+  const videos = data.media.length - photos;
+  const ageLabel = (updatedAt: number) => {
+    const a = ageParts(updatedAt, now);
+    return a.unit === 'now' ? t('trip.justNow') : t(a.unit === 'min' ? 'trip.minutesAgo' : 'trip.hoursAgo', { n: a.n });
+  };
+  const focusOn = (lat: number, lng: number, zoom?: number) => setFocus({ lat, lng, zoom, seq: Date.now() });
+
+  const days = useMemo(() => {
+    const items: Item[] = [
+      ...data.places.map((place) => ({ kind: 'place' as const, at: place.at, place })),
+      ...data.media.map((media) => ({ kind: 'media' as const, at: media.at, media })),
+    ].sort((a, b) => a.at - b.at);
+    const groups: { day: string; items: Item[] }[] = [];
+    for (const it of items) {
+      const day = new Date(it.at).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+      if (groups.length === 0 || groups[groups.length - 1].day !== day) groups.push({ day, items: [] });
+      groups[groups.length - 1].items.push(it);
+    }
+    return groups;
+  }, [data.places, data.media, locale]);
+
+  function focusPerson(p: Person) {
+    const live = data.live?.find((l) => l.by === p.key);
+    if (live) return focusOn(live.lat, live.lng);
+    const route = [...data.routes].reverse().find((r) => r.by === p.key);
+    const last = route?.points[route.points.length - 1];
+    if (last) focusOn(last.lat, last.lng, 15);
+  }
+
+  const span = useMemo(() => {
+    const times = [...data.places.map((p) => p.at), ...data.media.map((m) => m.at), ...data.routes.flatMap((r) => [r.points[0]?.at, r.points[r.points.length - 1]?.at])].filter(
+      (x): x is number => typeof x === 'number' && !Number.isNaN(x)
+    );
+    if (times.length === 0) return new Date(data.createdAt).toLocaleDateString(locale, { dateStyle: 'long' });
+    const fmt = (ms: number) => new Date(ms).toLocaleDateString(locale, { dateStyle: 'medium' });
+    const a = fmt(Math.min(...times));
+    const b = fmt(Math.max(...times));
+    return a === b ? a : `${a} – ${b}`;
+  }, [data, locale]);
+
+  return (
+    <div className="trip">
+      {top}
+      <header className="trip-header">
+        <h1>{data.name}</h1>
+        <p className="muted">{span}</p>
+        {data.note && <p className="note">{data.note}</p>}
+        {notice}
+        <div className="stats">
+          <Stat label={t('trip.distance')} value={distance >= 1000 ? `${(distance / 1000).toFixed(1)} km` : `${Math.round(distance)} m`} />
+          <Stat label={t('trip.places')} value={String(data.places.length)} />
+          <Stat label={t('trip.photos')} value={String(photos)} />
+          <Stat label={t('trip.videos')} value={String(videos)} />
+          <Stat label={t('trip.people')} value={String(data.people.filter((p) => p.member).length)} />
+        </div>
+        {data.people.length > 1 && (
+          <div className="people">
+            {data.people.map((p) => {
+              const live = data.live?.find((l) => l.by === p.key);
+              return (
+                <button key={p.key} className={`person${p.member ? '' : ' former'}`} onClick={() => focusPerson(p)} title={p.member ? undefined : t('trip.former')}>
+                  {p.avatarUrl ? (
+                    <img src={p.avatarUrl} alt="" referrerPolicy="no-referrer" style={{ borderColor: p.color }} />
+                  ) : (
+                    <span className="avatar" style={{ background: p.color }}>{initialOf(p.name)}</span>
+                  )}
+                  <span>{p.name}</span>
+                  {live && <span className="live-tag" title={t('trip.updated', { ago: ageLabel(live.updatedAt) })}>📡</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </header>
+      <div className="trip-body">
+        <div className="map-wrap">
+          <TripMap
+            data={data}
+            people={people}
+            focus={focus}
+            selectedPlace={selectedPlace}
+            onSelectPlace={setSelectedPlace}
+            onOpenMedia={(m) => setViewerIndex(data.media.indexOf(m))}
+            now={now}
+            ageLabel={ageLabel}
+          />
+        </div>
+        <section className="timeline">
+          <h2>{t('trip.timeline')}</h2>
+          {days.length === 0 && <p className="muted">{t('trip.emptyTimeline')}</p>}
+          {days.map((g) => (
+            <div key={g.day} className="day">
+              <h3>{g.day}</h3>
+              {g.items.map((it) => {
+                const by = it.kind === 'place' ? it.place.by : it.media.by;
+                const person = people.get(by);
+                const time = new Date(it.at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+                if (it.kind === 'place') {
+                  const p = it.place;
+                  return (
+                    <button key={p.id} className="entry" onClick={() => { setSelectedPlace(p); focusOn(p.lat, p.lng); }}>
+                      <span className="entry-icon" style={{ background: person?.color }}>📍</span>
+                      <span className="entry-text">
+                        <strong>{p.title}</strong>
+                        {p.note && <span className="muted clamp">{p.note}</span>}
+                        <small>{time} · {person?.name ?? t('trip.unknown')}</small>
+                      </span>
+                    </button>
+                  );
+                }
+                const m = it.media;
+                return (
+                  <button key={m.id} className="entry" onClick={() => setViewerIndex(data.media.indexOf(m))}>
+                    <span className="thumb" style={{ borderColor: person?.color }}>
+                      {m.kind === 'photo' ? <img src={m.url} alt="" loading="lazy" /> : <span className="play">▶</span>}
+                    </span>
+                    <span className="entry-text">
+                      <strong>{m.caption || t(m.kind === 'photo' ? 'trip.photo' : 'trip.video')}</strong>
+                      <small>{time} · {person?.name ?? t('trip.unknown')}</small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </section>
+      </div>
+      {viewerIndex !== null && <MediaViewer items={data.media} index={viewerIndex} people={people} onIndex={setViewerIndex} />}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="stat">
+      <span className="stat-value">{value}</span>
+      <span className="stat-label">{label}</span>
+    </div>
+  );
+}

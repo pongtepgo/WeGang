@@ -1,0 +1,40 @@
+import { useSession } from './lib/auth';
+import { I18nProvider, useI18n } from './lib/i18n';
+import { Link, usePath } from './lib/router';
+import { Home } from './pages/Home';
+import { MemberTrip } from './pages/MemberTrip';
+import { SharedTrip } from './pages/SharedTrip';
+
+function Shell() {
+  const { t, toggle } = useI18n();
+  const path = usePath();
+  const session = useSession();
+  const shared = path.match(/^\/s\/([^/]+)\/?$/);
+  const member = path.match(/^\/trip\/([^/]+)\/?$/);
+  return (
+    <>
+      <nav className="top">
+        <Link to="/" className="brand">🧭 WeGang</Link>
+        <button className="link" onClick={toggle}>{t('lang.switch')}</button>
+      </nav>
+      <main>
+        {shared ? (
+          <SharedTrip token={shared[1]} />
+        ) : member ? (
+          <MemberTrip tripId={member[1]} session={session} />
+        ) : (
+          <Home session={session} />
+        )}
+      </main>
+      <footer className="muted">{t('footer.made')}</footer>
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <I18nProvider>
+      <Shell />
+    </I18nProvider>
+  );
+}
