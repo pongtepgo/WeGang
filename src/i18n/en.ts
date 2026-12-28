@@ -84,7 +84,7 @@ export const en = {
   'settings.battery.step2': 'Settings → Apps → Manage apps → WeGang → Battery saver: choose “No restrictions”.',
   'settings.battery.step3': 'Location permission: choose “Allow all the time”.',
   'settings.battery.step4': 'Open the recent apps screen and lock WeGang (pull down or long-press its card, tap the lock).',
-  'settings.about': 'WeGang · Phase 2 (solo trips, optional cloud backup)',
+  'settings.about': 'WeGang 1.0 · trips, groups, live location, web',
 
   'perm.locationDenied': 'Location permission is required to record your route.',
   'perm.backgroundDenied':

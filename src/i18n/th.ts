@@ -86,7 +86,7 @@ export const th: Record<StringKey, string> = {
   'settings.battery.step2': 'ตั้งค่า → แอป → จัดการแอป → WeGang → ตัวประหยัดแบต: เลือก “ไม่มีข้อจำกัด”',
   'settings.battery.step3': 'สิทธิ์ตำแหน่ง: เลือก “อนุญาตตลอดเวลา”',
   'settings.battery.step4': 'เปิดหน้าแอปล่าสุด แล้วล็อกการ์ด WeGang (ดึงลงหรือกดค้างที่การ์ด แล้วแตะรูปกุญแจ)',
-  'settings.about': 'WeGang · เฟส 2 (ทริปส่วนตัว สำรองข้อมูลบนคลาวด์ได้)',
+  'settings.about': 'WeGang 1.0 · ทริป กลุ่ม ตำแหน่งสด เว็บ',
 
   'perm.locationDenied': 'ต้องอนุญาตการเข้าถึงตำแหน่งเพื่อบันทึกเส้นทาง',
   'perm.backgroundDenied':
