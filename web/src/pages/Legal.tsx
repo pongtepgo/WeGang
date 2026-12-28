@@ -1,4 +1,5 @@
 import { useI18n } from '../lib/i18n';
+import { Link } from '../lib/router';
 
 // Plain-language privacy policy and terms, required by Google to publish the sign-in screen.
 // Keep in sync with what the app actually does (docs/functional-spec.md).
@@ -15,6 +16,9 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
       { h: 'ข้อมูลที่เก็บ', p: [
         'บัญชี Google: ชื่อ อีเมล และรูปโปรไฟล์ ใช้เพื่อเข้าสู่ระบบและแสดงชื่อของคุณให้สมาชิกในทริปเดียวกันเห็น เราไม่ได้รับรหัสผ่านของคุณ',
         'ข้อมูลทริป: ชื่อทริป เส้นทาง GPS ที่คุณบันทึก สถานที่ รูปและวิดีโอที่คุณเพิ่ม พร้อมพิกัดและเวลา',
+        'แผนการเดินทาง: จุดที่เจ้าของทริปวางแผนไว้ (ชื่อ ชนิด พิกัด เวลาที่วางแผน) และการทำเครื่องหมายว่าถึงแล้ว พร้อมชื่อผู้ทำเครื่องหมาย',
+        'การค้นหาสถานที่: ข้อความที่คุณพิมพ์ค้นหาถูกส่งผ่านเซิร์ฟเวอร์ของเราไปยัง Google Places เพื่อหาพิกัด และตำแหน่งแผนที่ที่คุณกำลังดูอยู่ใช้ช่วยจัดอันดับผลลัพธ์ เราไม่เก็บข้อความที่ค้นหา เก็บเพียงจำนวนครั้งต่อวันเพื่อจำกัดโควตา',
+        'ตำแหน่งขณะปิดแอป: ถ้าคุณอนุญาตตำแหน่งแบบ "ตลอดเวลา" แอปบันทึกเส้นทางและแชร์ตำแหน่งสดต่อได้แม้ปิดแอปหรือปิดหน้าจอ เฉพาะตอนที่คุณกดเริ่มบันทึกเส้นทางหรือเปิดแชร์ตำแหน่ง ระหว่างนั้นมีการแจ้งเตือนค้างบนเครื่อง และปิดได้ทุกเมื่อ ถอนสิทธิ์ได้ในการตั้งค่าระบบ แอปยังใช้งานได้ตอนเปิดแอปอยู่',
         'ตำแหน่งสด: เฉพาะตอนที่คุณเปิดแชร์ในทริปกลุ่ม ระบบเก็บเฉพาะตำแหน่งล่าสุด (เขียนทับทุก 30 วินาที ไม่เก็บประวัติ) หยุดเองหลัง 12 ชั่วโมง และถูกลบเมื่อคุณกด "ไม่แชร์" หรือออกจากทริป',
         'ข้อมูลส่วนใหญ่อยู่ในเครื่องของคุณ และถูกสำรองขึ้นคลาวด์เมื่อคุณเข้าสู่ระบบเท่านั้น',
       ] },
@@ -25,7 +29,7 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
         'เราไม่ขาย ไม่ให้เช่า และไม่ใช้ข้อมูลของคุณเพื่อโฆษณา',
       ] },
       { h: 'ผู้ให้บริการที่เกี่ยวข้อง', p: [
-        'Supabase (ฐานข้อมูลและที่เก็บไฟล์ ภูมิภาคสิงคโปร์), Google (เข้าสู่ระบบและแผนที่), Cloudflare (โฮสต์เว็บไซต์), Expo (ส่งอัปเดตแอป) ผู้ให้บริการเหล่านี้ประมวลผลข้อมูลตามนโยบายของแต่ละราย',
+        'Supabase (ฐานข้อมูลและที่เก็บไฟล์ ภูมิภาคสิงคโปร์), Google (เข้าสู่ระบบ แผนที่ และค้นหาสถานที่), Cloudflare (โฮสต์เว็บไซต์), Expo (ส่งอัปเดตแอป) ผู้ให้บริการเหล่านี้ประมวลผลข้อมูลตามนโยบายของแต่ละราย',
       ] },
       { h: 'การลบข้อมูล', p: [
         'ลบทริปในแอปแล้ว ข้อมูลทริปและไฟล์ของคุณบนคลาวด์จะถูกลบในการซิงก์ครั้งถัดไป การออกจากทริปกลุ่มจะลบคุณออกจากรายชื่อสมาชิก แต่สิ่งที่คุณเพิ่มไว้ยังอยู่ในทริปนั้นจนกว่าเจ้าของจะลบทริป',
@@ -41,6 +45,9 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
       { h: 'What we collect', p: [
         'Google account: your name, email address and profile picture, used to sign you in and to show your name to members of the same trip. We never receive your password.',
         'Trip data: trip names, GPS routes you record, places, and the photos and videos you add, with their coordinates and times.',
+        'Trip plans: the stops the trip owner plans (name, type, coordinates, planned time) and who ticked a stop as reached, and when.',
+        'Place search: the text you type is sent through our server to Google Places to find coordinates, and the map area you are viewing helps rank the results. We do not store what you search for, only a count per day to limit the quota.',
+        'Location when the app is closed: if you allow location "all the time", the app can keep recording your route and sharing your live location when the app is closed or the screen is off, only after you start recording or turn on sharing. A notification stays visible meanwhile, you can stop at any time, and you can withdraw the permission in the system settings. The app still works while it is open.',
         'Live location: only while you share it in a group trip. Only your latest position is stored (overwritten every 30 seconds, no history); sharing stops by itself after 12 hours and the position is deleted when you stop sharing or leave the trip.',
         'Most data stays on your phone and is backed up to the cloud only when you are signed in.',
       ] },
@@ -51,7 +58,7 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
         'We do not sell or rent your data or use it for advertising.',
       ] },
       { h: 'Service providers', p: [
-        'Supabase (database and file storage, Singapore region), Google (sign-in and maps), Cloudflare (website hosting) and Expo (app updates) process data under their own policies.',
+        'Supabase (database and file storage, Singapore region), Google (sign-in, maps and place search), Cloudflare (website hosting) and Expo (app updates) process data under their own policies.',
       ] },
       { h: 'Deleting your data', p: [
         'Deleting a trip in the app deletes its data and your files from the cloud at the next sync. Leaving a group trip removes you from its members; what you added stays in that trip until its owner deletes it.',
@@ -83,7 +90,7 @@ const terms: Record<'th' | 'en', { title: string; sections: Section[] }> = {
   },
 };
 
-function Contact() {
+export function Contact() {
   const { lang } = useI18n();
   return (
     <>
@@ -107,6 +114,7 @@ export function Privacy() {
           {s.p.map((x) => <p key={x}>{x}</p>)}
         </section>
       ))}
+      <p><Link to="/delete-account">{lang === 'th' ? 'ลบบัญชีและข้อมูลทั้งหมดผ่านเว็บ' : 'Delete your account and data on the web'}</Link></p>
       <Contact />
     </article>
   );

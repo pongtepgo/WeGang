@@ -96,3 +96,8 @@ footer { text-align: center; padding: 24px; font-size: 12px; }
 .stop .nav { font-size: 13px; font-weight: 700; white-space: nowrap; padding: 6px 10px; border: 1px solid #d0d7de; border-radius: 999px; color: var(--ink); }
 .ok { color: #2f9a5d; font-weight: 700; }
 .plan-marker { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; color: #fff; font-weight: 900; font-size: 13px; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+
+.legal ul { padding-left: 20px; }
+button.danger { background: var(--danger); color: #fff; border: none; padding: 10px 18px; font-weight: 700; }
+.danger-box { border: 1px solid var(--danger); border-radius: var(--radius); padding: 14px; background: #fff5f5; }
+.row-buttons { display: flex; gap: 10px; flex-wrap: wrap; }

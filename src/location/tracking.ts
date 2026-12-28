@@ -131,7 +131,7 @@ async function setServiceKey(key: string | null) {
 export async function startRecording(tripId: number, preset: QualityPreset, notification: Notice): Promise<StartResult> {
   const fg = await Location.requestForegroundPermissionsAsync();
   if (fg.status !== 'granted') return { ok: false, reason: 'foreground-denied' };
-  await Location.requestBackgroundPermissionsAsync();
+  // Background permission is asked by the screen, after the disclosure (src/lib/disclosure.ts).
   await beginRecording(tripId, { preset, notice: notification });
   let mode: ServiceMode;
   try {

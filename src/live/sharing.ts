@@ -22,12 +22,12 @@ export type StartShareResult = { ok: true; mode: Exclude<ServiceMode, 'off'> } |
 
 /**
  * Starts sharing my position with the members of a trip (replacing any other trip being shared).
- * `askBackground` shows the "allow all the time" request; the automatic start never does.
+ * `askBackground` lets the foreground-location prompt appear (a tap by the user); the automatic start never prompts.
+ * Background location is asked by the screen, after the disclosure (src/lib/disclosure.ts).
  */
 export async function startSharing(trip: ShareTrip, notice: Notice, askBackground: boolean): Promise<StartShareResult> {
   const fg = askBackground ? await Location.requestForegroundPermissionsAsync() : await Location.getForegroundPermissionsAsync();
   if (fg.status !== 'granted') return { ok: false, reason: 'foreground-denied' };
-  if (askBackground) await Location.requestBackgroundPermissionsAsync();
   const previous = await currentLiveState();
   if (previous && previous.tripUuid !== trip.uuid) await removeServerPosition(previous.tripUuid);
   const state: LiveState = {

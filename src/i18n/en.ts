@@ -276,6 +276,10 @@ export const en = {
   'tripForm.createAndPlan': 'Create and plan the route',
   'share.showPlan': 'Show the trip plan',
   'share.optPlan': 'Trip plan shown',
+  'disclosure.title': 'Location when the app is closed',
+  'disclosure.body': 'WeGang collects location data to record your trip route and to share your live location with the members of a group trip, even when the app is closed or not in use.\n\nYour route is stored on this phone and, when you are signed in, backed up to your account. Live location is shared only with the members of that trip, only while sharing is on, and stops when you turn it off. It is not used for advertising.\n\nOn the next screen, choose "Allow all the time". You can change this at any time in the system settings.',
+  'disclosure.accept': 'Continue',
+  'disclosure.decline': 'Not now',
 } as const;
 
 export type StringKey = keyof typeof en;

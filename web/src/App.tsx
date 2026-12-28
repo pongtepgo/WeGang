@@ -2,6 +2,7 @@ import { useSession } from './lib/auth';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { Link, usePath } from './lib/router';
 import { Home } from './pages/Home';
+import { DeleteAccount } from './pages/DeleteAccount';
 import { Privacy, Terms } from './pages/Legal';
 import { MemberTrip } from './pages/MemberTrip';
 import { SharedTrip } from './pages/SharedTrip';
@@ -19,7 +20,9 @@ function Shell() {
         <button className="link" onClick={toggle}>{t('lang.switch')}</button>
       </nav>
       <main>
-        {path === '/privacy' ? (
+        {path === '/delete-account' ? (
+          <DeleteAccount session={session} />
+        ) : path === '/privacy' ? (
           <Privacy />
         ) : path === '/terms' ? (
           <Terms />
@@ -32,7 +35,7 @@ function Shell() {
         )}
       </main>
       <footer className="muted">
-        {t('footer.made')} · <Link to="/privacy">{t('footer.privacy')}</Link> · <Link to="/terms">{t('footer.terms')}</Link>
+        {t('footer.made')} · <Link to="/privacy">{t('footer.privacy')}</Link> · <Link to="/terms">{t('footer.terms')}</Link> · <Link to="/delete-account">{t('footer.delete')}</Link>
       </footer>
     </>
   );

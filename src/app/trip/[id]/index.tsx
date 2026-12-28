@@ -12,6 +12,7 @@ import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, lis
 import type { Media, MediaKind, PlanStop, Poi, TrackPoint, Trip, TripMember } from '@/db/types';
 import { useI18n } from '@/i18n';
 import { addMediaToTrip } from '@/lib/add-media';
+import { requestBackgroundWithDisclosure } from '@/lib/disclosure';
 import { formatDateTime, formatDistance, formatDuration, formatTime } from '@/lib/format';
 import { distanceOfSessions, durationOfSessions, groupBySession } from '@/lib/geo';
 import { buildGpx, writeGpxFile } from '@/lib/gpx';
@@ -192,6 +193,7 @@ export default function TripScreen() {
     if (!trip) return;
     setLiveBusy(true);
     try {
+      if (askBackground) await requestBackgroundWithDisclosure(t);
       const r = await startSharing({ id: trip.id, uuid: trip.uuid, name: trip.name }, liveNotice(trip.name), askBackground);
       if (!r.ok) alertWithSettings(t('live.locationDenied'));
       await loadLive();
@@ -334,6 +336,7 @@ export default function TripScreen() {
         const stored = await getKv(db, KV_QUALITY);
         const preset: QualityPreset =
           stored === 'saver' || stored === 'balanced' || stored === 'detailed' ? stored : DEFAULT_QUALITY;
+        await requestBackgroundWithDisclosure(t); // disclosure first; saying no records only while the app is open
         const result = await startRecording(tripId, preset, {
           title: t('tracking.notificationTitle'),
           body: t('tracking.notificationBody'),
