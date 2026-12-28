@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
@@ -54,6 +54,15 @@ export default function MembersScreen() {
   useEffect(() => {
     reload();
   }, [reload, sync.dataVersion]);
+  // Keep the list current while this screen is open (people joining, leaving or being removed).
+  const { requestSync } = sync;
+  useFocusEffect(
+    useCallback(() => {
+      requestSync(true);
+      const timer = setInterval(() => requestSync(true), 30_000);
+      return () => clearInterval(timer);
+    }, [requestSync])
+  );
 
   const views = useMemo(
     () => buildMemberViews(members, auth.user?.id, { you: t('group.you'), unknown: t('group.unknownMember') }),
