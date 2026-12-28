@@ -230,4 +230,13 @@ test('only the owner can delete the trip; everything cascades', () => {
   for (const t of ['trip_members', 'trip_invites', 'pois', 'media', 'track_points']) assert.equal(count('admin', `select * from public.${t} where trip_id = '${T2}'`), 0, t);
 });
 
+test('app-style upsert (INSERT .. ON CONFLICT DO UPDATE) of a brand-new trip works, and cannot take over someone elses', () => {
+  const T9 = '99999999-9999-9999-9999-999999999999';
+  const up = (who) => `insert into public.trips (id, name, created_at) values ('${T9}', 'Upserted', now()) on conflict (id) do update set name = excluded.name`;
+  val(C, up(C));
+  assert.equal(val('admin', `select role from public.trip_members where trip_id = '${T9}' and user_id = '${C}'`), 'owner');
+  val(C, up(C)); // second time: plain update path
+  fails(B, up(B), /row-level security/);
+  val('admin', `delete from public.trips where id = '${T9}'`);
+});
 console.log(`\n${passed} passed`);
