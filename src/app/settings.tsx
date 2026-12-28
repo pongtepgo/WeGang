@@ -1,10 +1,11 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button, Card } from '@/components/ui';
 import { getKv, setKv } from '@/db/repo';
 import { useI18n, type LangPreference } from '@/i18n';
+import { buildDiagnostics } from '@/lib/diagnostics';
 import { formatDateTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/presets';
@@ -53,6 +54,19 @@ export default function SettingsScreen() {
       active = false;
     };
   }, [userId]);
+
+  async function shareDiagnostics() {
+    try {
+      const report = await buildDiagnostics(db, {
+        client: supabase,
+        userId,
+        lastErrors: sync.lastSummary?.errors ?? [],
+      });
+      await Share.share({ message: report });
+    } catch (e) {
+      Alert.alert(t('common.error'), e instanceof Error ? e.message : undefined);
+    }
+  }
 
   async function saveDisplayName() {
     const name = displayName.trim().slice(0, 40);
@@ -193,6 +207,8 @@ export default function SettingsScreen() {
         <Text style={styles.guideText}>4. {t('settings.battery.step4')}</Text>
       </Card>
 
+      <Button label={t('diag.button')} variant="secondary" onPress={shareDiagnostics} />
+      <Text style={styles.note}>{t('diag.hint')}</Text>
       <Text style={styles.about}>{t('settings.about')}</Text>
     </ScrollView>
   );

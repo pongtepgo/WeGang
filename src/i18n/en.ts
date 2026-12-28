@@ -115,6 +115,8 @@ export const en = {
   'account.restoreDone': 'Restored {trips} trip(s), {points} route points and {files} file(s).',
   'account.restoreNothing': 'Nothing to restore. All backed-up trips are already on this device.',
   'account.restoreProblem': 'Restore problem: {message}',
+  'diag.button': 'Share diagnostic info',
+  'diag.hint': 'Creates a short text report (no names, e-mail or locations) to send when something does not work.',
   'group.members': 'Members',
   'group.you': 'You',
   'group.owner': 'Owner',
