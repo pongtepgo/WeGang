@@ -160,7 +160,7 @@ export default function MembersScreen() {
           setBusy('leave');
           try {
             await deleteTrip(db, tripId); // queues the server-side leave
-            sync.requestSync();
+            void sync.syncNow();
             router.dismissAll();
             router.replace('/');
           } catch {

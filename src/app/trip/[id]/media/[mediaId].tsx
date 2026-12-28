@@ -7,6 +7,7 @@ import { Alert, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, Vi
 import { Button } from '@/components/ui';
 import { deleteMedia, getMedia, updateMediaCaption } from '@/db/repo';
 import type { Media } from '@/db/types';
+import { useSync } from '@/sync/SyncProvider';
 import { useI18n } from '@/i18n';
 import { formatCoord, formatDateTime } from '@/lib/format';
 import { mediaFileExists, resolveMediaUri } from '@/lib/media-files';
@@ -28,6 +29,7 @@ function VideoPlayerView({ uri, height }: { uri: string; height: number }) {
 export default function MediaScreen() {
   const { mediaId } = useLocalSearchParams<{ id: string; mediaId: string }>();
   const db = useSQLiteContext();
+  const { syncNow } = useSync();
   const router = useRouter();
   const { t, lang } = useI18n();
   const { height } = useWindowDimensions();
@@ -63,6 +65,7 @@ export default function MediaScreen() {
     setSaving(true);
     try {
       await updateMediaCaption(db, media.id, caption.trim());
+      void syncNow();
       router.back();
     } catch {
       Alert.alert(t('common.error'));
@@ -79,7 +82,8 @@ export default function MediaScreen() {
         style: 'destructive',
         onPress: async () => {
           await deleteMedia(db, media.id);
-          router.back();
+          void syncNow();
+      router.back();
         },
       },
     ]);

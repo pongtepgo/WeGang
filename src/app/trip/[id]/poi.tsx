@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from '@/components/ui';
 import { createPoi, deletePoi, getPoi, updatePoi } from '@/db/repo';
+import { useSync } from '@/sync/SyncProvider';
 import { useI18n } from '@/i18n';
 import { formatCoord } from '@/lib/format';
 import { colors, radius } from '@/theme';
@@ -16,6 +17,7 @@ export default function PoiFormScreen() {
   const tripId = Number(params.id);
   const poiId = params.poiId ? Number(params.poiId) : null;
   const db = useSQLiteContext();
+  const { syncNow } = useSync();
   const router = useRouter();
   const { t } = useI18n();
 
@@ -83,6 +85,7 @@ export default function PoiFormScreen() {
       } else {
         await createPoi(db, { tripId, title: trimmed, note: note.trim(), lat: coord.lat, lng: coord.lng });
       }
+      void syncNow();
       router.back();
     } catch {
       Alert.alert(t('common.error'));
@@ -99,7 +102,8 @@ export default function PoiFormScreen() {
         style: 'destructive',
         onPress: async () => {
           await deletePoi(db, poiId);
-          router.back();
+          void syncNow();
+      router.back();
         },
       },
     ]);

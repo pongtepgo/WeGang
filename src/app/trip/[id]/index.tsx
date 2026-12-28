@@ -39,7 +39,7 @@ export default function TripScreen() {
   const router = useRouter();
   const { t, lang } = useI18n();
   const { height } = useWindowDimensions();
-  const { requestSync, dataVersion } = useSync();
+  const { requestSync, syncNow, dataVersion } = useSync();
   const { user } = useAuth();
   const mapRef = useRef<MapView>(null);
 
@@ -202,7 +202,7 @@ export default function TripScreen() {
     try {
       if (recordingThisTrip) {
         await stopRecording();
-        requestSync();
+        void syncNow(); // user actions are queued, never skipped by the 30 s auto-sync limit
       } else {
         const stored = await getKv(db, KV_QUALITY);
         const preset: QualityPreset =
@@ -238,7 +238,7 @@ export default function TripScreen() {
         if (result.error === 'camera-denied') alertWithSettings(t('perm.cameraDenied'));
         else if (result.error === 'library-denied') alertWithSettings(t('perm.libraryDenied'));
         else {
-          if (result.added > 0) requestSync();
+          if (result.added > 0) void syncNow();
           if (result.withoutLocation > 0) Alert.alert(t('trip.mediaNoGps', { n: result.withoutLocation }));
         }
       } catch {
@@ -288,7 +288,7 @@ export default function TripScreen() {
             try {
               if (recordingThisTrip) await stopRecording();
               await deleteTrip(db, tripId);
-              requestSync();
+              void syncNow();
               router.replace('/');
             } catch {
               Alert.alert(t('common.error'));

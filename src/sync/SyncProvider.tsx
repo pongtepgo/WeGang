@@ -23,7 +23,7 @@ type SyncValue = {
   syncNow: () => Promise<SyncSummary | null>;
   /** Downloads backed-up trips that are missing on this device. Returns null if nothing could run. */
   restoreNow: () => Promise<RestoreSummary | null>;
-  /** Asks for a sync soon; skipped if one just ran (unless immediate). Safe to call often. */
+  /** Background refresh: skipped while a sync runs or if one just ran (unless immediate). For user actions use syncNow, which queues. */
   requestSync: (immediate?: boolean) => void;
   refreshPending: () => Promise<void>;
 };
