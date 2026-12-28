@@ -23,8 +23,8 @@ type SyncValue = {
   syncNow: () => Promise<SyncSummary | null>;
   /** Downloads backed-up trips that are missing on this device. Returns null if nothing could run. */
   restoreNow: () => Promise<RestoreSummary | null>;
-  /** Asks for a sync soon; skipped if one just ran. Safe to call often. */
-  requestSync: () => void;
+  /** Asks for a sync soon; skipped if one just ran (unless immediate). Safe to call often. */
+  requestSync: (immediate?: boolean) => void;
   refreshPending: () => Promise<void>;
 };
 
@@ -118,8 +118,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     });
   }, [db, userId, refreshPending, exclusive]);
 
-  const requestSync = useCallback(() => {
-    if (inflightRef.current || Date.now() - lastAttemptRef.current < AUTO_MIN_INTERVAL_MS) return;
+  const requestSync = useCallback((immediate?: boolean) => {
+    if (inflightRef.current) return;
+    if (!immediate && Date.now() - lastAttemptRef.current < AUTO_MIN_INTERVAL_MS) return;
     syncNow();
   }, [syncNow]);
 

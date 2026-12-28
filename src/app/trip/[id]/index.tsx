@@ -77,6 +77,14 @@ export default function TripScreen() {
     }, [load])
   );
 
+  // Opening the trip checks for new members and friends' changes right away, then every 30 s while it stays open.
+  useFocusEffect(
+    useCallback(() => {
+      requestSync(true);
+      const timer = setInterval(() => requestSync(true), 30_000);
+      return () => clearInterval(timer);
+    }, [requestSync])
+  );
   // A sync (for example one that brought in a friend's places) finished while this screen is open.
   useEffect(() => {
     load();
