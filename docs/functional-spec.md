@@ -282,7 +282,7 @@
 - Cloudflare Pages ฟรี Supabase Edge Function ฟรี 500,000 ครั้งต่อเดือน
 - ⚠ Google Maps JavaScript ฟรี 10,000 ครั้งโหลดแผนที่ต่อเดือน เกินแล้วคิดเงิน (มี budget alert) ถ้าใกล้เต็ม เปลี่ยนเป็น Leaflet + OpenStreetMap ได้
 
-## 11. แจกจ่ายแอปและอัปเดต 🧪
+## 11. แจกจ่ายแอปและอัปเดต ✅
 - **APK สำหรับคนอื่น (profile `preview`):** รวมโค้ดไว้ในแอป ใช้ได้ทุกเครือข่ายโดยไม่ต้องมี Metro ค่าการเชื่อมต่อ (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_WEB_URL`) และ Google Maps key อยู่ใน EAS environment `preview` ไม่ใช้ไฟล์ `.env`
 - **EAS Update:** แอปเช็กอัปเดตโค้ดทุกครั้งที่เปิด (`ON_LOAD`) ดาวน์โหลดเบื้องหลัง แล้วใช้ตอนเปิดแอปครั้งถัดไป (`fallbackToCacheTimeout: 0` ไม่หน่วงตอนเปิด) แต่ละ profile มี channel ชื่อเดียวกัน (`development`, `preview`, `production`)
 - ส่งอัปเดต: `scripts/update.sh "ข้อความ"` (หรือ `npm run update:preview -- "ข้อความ"`) สคริปต์โหลด Google Maps key จาก `.env` เพราะบน EAS key เป็นแบบ secret ซึ่ง EAS CLI อ่านบนเครื่องนี้ไม่ได้ ถ้าไม่มี key ค่า fingerprint จะไม่ตรงกับ APK และอัปเดตจะไปไม่ถึง ⚠
@@ -303,6 +303,7 @@
 
 | วันที่ | การเปลี่ยนแปลง |
 |---|---|
+| 2026-12-28 | ทดสอบจริงผ่าน: EAS Update ส่งโค้ดถึงมือถือที่ติดตั้ง APK preview (เปลี่ยนข้อความท้ายหน้าตั้งค่า) |
 | 2026-12-28 | แก้: `delete-account` ตรวจ token ผ่าน `/auth/v1/user` แทน `auth.getUser()` เพราะ `SUPABASE_ANON_KEY` ไม่ถูก inject เข้า Edge Function ทดสอบบนมือถือจริงผ่าน |
 | 2026-12-28 | ทดสอบจริงผ่าน: ลบบัญชี (Edge Function delete-account) และส่งออก GPX ทริปกลุ่ม |
 | 2026-12-28 | Google OAuth เปลี่ยนเป็น In production แล้ว ใครมีบัญชี Google ล็อกอินได้ทั้งในแอปและบนเว็บ |
