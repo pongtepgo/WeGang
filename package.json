@@ -46,7 +46,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test:sync": "tests/sync/run.sh",
-    "test:db": "supabase/tests/run.sh"
+    "test:db": "supabase/tests/run.sh",
+    "update:preview": "scripts/update.sh"
   },
   "private": true
 }
