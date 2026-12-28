@@ -16,3 +16,6 @@ export const DEFAULT_QUALITY: QualityPreset = 'balanced';
 
 /** Fixes with a worse horizontal accuracy than this (meters) are dropped. */
 export const MAX_ACCURACY_M = 80;
+
+/** The one background location task. It serves recording and live sharing together (one notification). */
+export const TRACKING_TASK = 'wegang-background-tracking';

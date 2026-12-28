@@ -1,5 +1,7 @@
 // Must be first: registers the background location task before any navigation runs.
 import '@/location/task';
+import { useEffect } from 'react';
+import { resumeLocationService } from '@/location/tracking';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -34,6 +36,10 @@ function RootStack() {
 }
 
 export default function RootLayout() {
+  // Brings the location service back after a restart if live sharing is still on.
+  useEffect(() => {
+    resumeLocationService();
+  }, []);
   return (
     <SQLiteProvider databaseName={DB_NAME} onInit={migrateDb}>
       <I18nProvider>

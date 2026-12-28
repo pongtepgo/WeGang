@@ -1,10 +1,11 @@
 // Registers the background location task. This file must be imported at the top of the
 // root layout so the task exists before navigation runs (see Expo TaskManager docs).
-import * as Location from 'expo-location';
+import type * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { appendLocations } from './store';
+import { TRACKING_TASK } from './presets';
+import { handleFixes } from './tracking';
 
-export const TRACKING_TASK = 'wegang-background-tracking';
+export { TRACKING_TASK };
 
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TRACKING_TASK, async ({ data, error }) => {
   if (error) {
@@ -12,11 +13,5 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TRACKING_TASK, 
     return;
   }
   const locations = data?.locations;
-  if (locations?.length) {
-    try {
-      await appendLocations(locations);
-    } catch (e) {
-      console.warn('[WeGang] failed to store locations', e);
-    }
-  }
+  if (locations?.length) await handleFixes(locations);
 });

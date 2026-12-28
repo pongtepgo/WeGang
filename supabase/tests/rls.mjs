@@ -1,30 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-
-const A = 'aaaaaaaa-0000-0000-0000-00000000000a', B = 'bbbbbbbb-0000-0000-0000-00000000000b', C = 'cccccccc-0000-0000-0000-00000000000c';
+import { A, B, C, dashedSql, run, val, count, fails, affected, test, state } from './lib.mjs';
 const T1 = '11111111-1111-1111-1111-111111111111', T2 = '33333333-3333-3333-3333-333333333333';
-const dashedSql = (s) => s.replace(/'/g, "''");
-
-// Runs SQL as a given identity: role 'authenticated' with a user id, 'anon', or 'admin' (postgres, bypasses RLS).
-function run(who, sql) {
-  const prefix = who === 'admin' ? '' : who === 'anon' ? "set role anon; set request.jwt.claim.sub = ''; " : `set role authenticated; set request.jwt.claim.sub = '${who}'; `;
-  try {
-    const out = execFileSync('docker', ['exec', '-i', process.env.PG_CONTAINER ?? 'wegang-pgtest', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-c', prefix + sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    // psql prints command tags (e.g. "SET") for non-select statements; keep only the last statement's rows.
-    const lines = out.split('\n').filter((l) => l && !/^(SET|INSERT \d+ \d+|UPDATE \d+|DELETE \d+|RESET)$/.test(l));
-    return { ok: true, out: lines.join('\n') };
-  } catch (e) {
-    return { ok: false, err: String(e.stderr || e.message).replace(/\n/g, ' ').trim() };
-  }
-}
-const val = (who, sql) => { const r = run(who, sql); assert.ok(r.ok, `query failed: ${r.err}\n${sql}`); return r.out; };
-const count = (who, sql) => Number(val(who, `select count(*) from (${sql}) q`));
-const fails = (who, sql, pattern) => { const r = run(who, sql); assert.ok(!r.ok, `expected failure but succeeded: ${sql}`); if (pattern) assert.match(r.err, pattern, `wrong error for: ${sql}\n${r.err}`); };
-const affected = (who, dml) => Number(val(who, `with x as (${dml} returning 1) select count(*) from x`));
-
-let passed = 0;
-const test = (name, fn) => { try { fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n    ', e.message.split('\n').slice(0, 4).join('\n     ')); process.exitCode = 1; } };
-
 // ── setup (admin) ──
 run('admin', `insert into auth.users (id, email, raw_user_meta_data) values ('${C}', 'carol@example.com', '{"name":"Carol","picture":"https://x/c.png"}')`);
 run('admin', `delete from public.pois where title = 'Legacy poi'`);
@@ -239,4 +215,4 @@ test('app-style upsert (INSERT .. ON CONFLICT DO UPDATE) of a brand-new trip wor
   fails(B, up(B), /row-level security/);
   val('admin', `delete from public.trips where id = '${T9}'`);
 });
-console.log(`\n${passed} passed`);
+console.log(`\n${state.passed} passed`);

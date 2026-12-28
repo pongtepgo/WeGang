@@ -2,6 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import * as Network from 'expo-network';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
+import { reconcileLiveSharing } from '@/live/sharing';
 import { useAuth } from '@/auth/AuthProvider';
 import { getKv, setKv } from '@/db/repo';
 import { supabase } from '@/lib/supabase';
@@ -82,6 +83,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           ? { deletesApplied: 0, trips: 0, pois: 0, points: 0, files: 0, mediaRows: 0, skippedLarge: 0, reidentified: 0, errors: [] }
           : await runSync(db, client, userId, setStep);
         summary.errors.push(...pulled.errors.map((e) => `pull: ${e}`));
+        // Stop sharing a trip I lost or deleted; delete live positions left behind while offline.
+        await reconcileLiveSharing(db, client, userId).catch((e) => console.warn('[WeGang] live reconcile failed', e));
         if (summary.errors.length === 0) {
           const now = Date.now();
           setLastSyncAt(now);

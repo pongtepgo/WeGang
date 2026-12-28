@@ -4,6 +4,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import * as Location from 'expo-location';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button, Stat } from '@/components/ui';
@@ -16,6 +17,11 @@ import { distanceOfSessions, durationOfSessions, groupBySession } from '@/lib/ge
 import { buildGpx, writeGpxFile } from '@/lib/gpx';
 import { buildMemberViews, normalizeUserId, viewFor } from '@/lib/members';
 import { resolveMediaUri } from '@/lib/media-files';
+import { supabase } from '@/lib/supabase';
+import { ageParts, freshness, LIVE_INTERVAL_MS, LIVE_MAX_DURATION_MS, shouldAutoStart } from '@/live/logic';
+import { fetchLivePositions, type LivePosition } from '@/live/server';
+import { startSharing, stopSharing } from '@/live/sharing';
+import { currentLiveState, readOptOuts, type LiveState } from '@/live/state';
 import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/presets';
 import type { ActiveRecording } from '@/location/store';
 import { getRecordingState, startRecording, stopRecording } from '@/location/tracking';
@@ -48,6 +54,12 @@ export default function TripScreen() {
   const [pois, setPois] = useState<Poi[]>([]);
   const [media, setMedia] = useState<Media[]>([]);
   const [members, setMembers] = useState<TripMember[]>([]);
+  const [live, setLive] = useState<LiveState | null>(null);
+  const [liveBackground, setLiveBackground] = useState(true);
+  const [optedOut, setOptedOut] = useState(false);
+  const [positions, setPositions] = useState<LivePosition[]>([]);
+  const [now, setNow] = useState(Date.now());
+  const [liveBusy, setLiveBusy] = useState(false);
   const [recording, setRecording] = useState<ActiveRecording | null>(null);
   const [busy, setBusy] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -98,6 +110,117 @@ export default function TripScreen() {
   const isOwner = trip != null && trip.owner_id === null;
   const authorName = (authorId: string | null) => viewFor(views, authorId, t('group.unknownMember')).name;
 
+  const myId = normalizeUserId(user?.id);
+  const tripUuid = trip?.uuid ?? null;
+  const shareable = !!user && isGroup && trip?.on_server === 1 && trip?.access_lost === 0;
+  const liveNotice = useCallback(
+    (name: string) => ({ title: t('live.notificationTitle'), body: t('live.notificationBody', { trip: name }) }),
+    [t]
+  );
+  const loadLive = useCallback(async () => {
+    const [state, optOuts, bg] = await Promise.all([currentLiveState(), readOptOuts(), Location.getBackgroundPermissionsAsync()]);
+    setLive(state);
+    setOptedOut(tripUuid !== null && optOuts.includes(tripUuid));
+    setLiveBackground(bg.status === 'granted');
+  }, [tripUuid]);
+  // Opening a group trip starts sharing by itself unless I turned it off for this trip or share another one.
+  useFocusEffect(
+    useCallback(() => {
+      if (!trip || !tripUuid) return;
+      let cancelled = false;
+      (async () => {
+        const [state, optOuts, fg] = await Promise.all([currentLiveState(), readOptOuts(), Location.getForegroundPermissionsAsync()]);
+        const auto = shouldAutoStart({
+          signedIn: !!user,
+          isGroup,
+          onServer: trip.on_server === 1,
+          accessLost: trip.access_lost === 1,
+          sharingTripUuid: state?.tripUuid ?? null,
+          optedOut: optOuts.includes(tripUuid),
+          foregroundGranted: fg.status === 'granted',
+        });
+        if (auto) await startSharing({ id: trip.id, uuid: tripUuid, name: trip.name }, liveNotice(trip.name), false);
+        if (!cancelled) await loadLive();
+      })().catch((e) => console.warn('[WeGang] live auto-start failed', e));
+      return () => {
+        cancelled = true;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tripUuid, trip?.on_server, trip?.access_lost, isGroup, user?.id, loadLive, liveNotice])
+  );
+  // Friends' latest positions, every 30 s while the trip is open.
+  useFocusEffect(
+    useCallback(() => {
+      if (!shareable || !tripUuid || !supabase) {
+        setPositions([]);
+        return;
+      }
+      const client = supabase;
+      let cancelled = false;
+      const refresh = () => {
+        fetchLivePositions(client, tripUuid)
+          .then((rows) => {
+            if (!cancelled) {
+              setPositions(rows);
+              setNow(Date.now());
+            }
+          })
+          .catch(() => undefined); // offline: keep what we have
+        loadLive().catch(() => undefined);
+      };
+      refresh();
+      const timer = setInterval(refresh, LIVE_INTERVAL_MS);
+      return () => {
+        cancelled = true;
+        clearInterval(timer);
+      };
+    }, [shareable, tripUuid, loadLive])
+  );
+  const visiblePositions = useMemo(
+    () => positions.filter((p) => p.userId !== myId && freshness(p.updatedAt, now) !== 'hidden'),
+    [positions, myId, now]
+  );
+  const ageLabel = (updatedAt: number) => {
+    const a = ageParts(updatedAt, now);
+    return a.unit === 'now' ? t('live.justNow') : t(a.unit === 'min' ? 'live.minutesAgo' : 'live.hoursAgo', { n: a.n });
+  };
+  async function shareHere(askBackground: boolean) {
+    if (!trip) return;
+    setLiveBusy(true);
+    try {
+      const r = await startSharing({ id: trip.id, uuid: trip.uuid, name: trip.name }, liveNotice(trip.name), askBackground);
+      if (!r.ok) alertWithSettings(t('live.locationDenied'));
+      await loadLive();
+    } catch {
+      Alert.alert(t('common.error'));
+    } finally {
+      setLiveBusy(false);
+    }
+  }
+  async function stopShareHere() {
+    setLiveBusy(true);
+    try {
+      await stopSharing({ optOut: true });
+      await loadLive();
+    } finally {
+      setLiveBusy(false);
+    }
+  }
+  async function focusMember(memberId: string) {
+    let target: { latitude: number; longitude: number } | null = null;
+    if (memberId === myId) {
+      const last = await Location.getLastKnownPositionAsync().catch(() => null);
+      if (last) target = { latitude: last.coords.latitude, longitude: last.coords.longitude };
+    } else {
+      const p = visiblePositions.find((x) => x.userId === memberId);
+      if (p) target = { latitude: p.lat, longitude: p.lng };
+    }
+    if (!target) {
+      Alert.alert(t('live.noPosition', { name: viewFor(views, memberId === myId ? null : memberId, '').name }));
+      return;
+    }
+    mapRef.current?.animateToRegion({ ...target, latitudeDelta: 0.01, longitudeDelta: 0.01 }, 500);
+  }
   // Refresh the live track while this trip is being recorded.
   useEffect(() => {
     if (!recordingThisTrip) return;
@@ -391,6 +514,24 @@ export default function TripScreen() {
             />
           ) : null
         )}
+        {visiblePositions.map((p) => {
+          const v = viewFor(views, p.userId, t('group.unknownMember'));
+          const stale = freshness(p.updatedAt, now) === 'stale';
+          return (
+            <Marker
+              key={`live-${p.userId}-${stale ? 's' : 'f'}`}
+              coordinate={{ latitude: p.lat, longitude: p.lng }}
+              title={v.name}
+              description={t('live.updated', { ago: ageLabel(p.updatedAt) })}
+              anchor={{ x: 0.5, y: 0.5 }}
+              zIndex={10}
+            >
+              <View style={[styles.liveDot, { borderColor: v.color, opacity: stale ? 0.45 : 1 }]}>
+                <Text style={[styles.liveInitial, { color: v.color }]}>{(v.name || '?').slice(0, 1).toUpperCase()}</Text>
+              </View>
+            </Marker>
+          );
+        })}
       </MapView>
 
       <View style={styles.panel}>
@@ -408,18 +549,54 @@ export default function TripScreen() {
                   .map((m) => {
                     const v = viewFor(views, m.user_id === normalizeUserId(user?.id) ? null : m.user_id, '');
                     return (
-                      <View key={m.user_id} style={styles.chip}>
+                      <Pressable
+                        key={m.user_id}
+                        style={styles.chip}
+                        onPress={() => focusMember(m.user_id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('live.showOnMap', { name: v.name })}
+                      >
                         <View style={[styles.dot, { backgroundColor: v.color }]} />
                         <Text style={styles.chipText} numberOfLines={1}>
                           {v.name}
                         </Text>
-                      </View>
+                        {visiblePositions.some((p) => p.userId === m.user_id) && <Text style={styles.chipLive}>📡</Text>}
+                      </Pressable>
                     );
                   })}
             </ScrollView>
             <Pressable style={styles.inviteButton} onPress={openMembers} accessibilityRole="button">
               <Text style={styles.inviteLabel}>{isGroup ? `👥 ${t('group.members')}` : `＋ ${t('group.share')}`}</Text>
             </Pressable>
+          </View>
+        )}
+        {shareable && (
+          <View style={styles.liveBar}>
+            <Text style={styles.liveText} numberOfLines={2}>
+              {live?.tripUuid === trip.uuid
+                ? `📡 ${t('live.sharingHere', { time: formatTime(live.startedAt + LIVE_MAX_DURATION_MS, lang) })}${
+                    liveBackground ? '' : ` · ${t('live.foregroundOnly')}`
+                  }`
+                : live
+                  ? t('live.sharingOther', { trip: live.tripName })
+                  : t(optedOut ? 'live.off' : 'live.notSharing')}
+            </Text>
+            {live?.tripUuid === trip.uuid ? (
+              <View style={styles.liveButtons}>
+                {!liveBackground && (
+                  <Pressable style={styles.inviteButton} onPress={() => shareHere(true)} disabled={liveBusy} accessibilityRole="button">
+                    <Text style={styles.inviteLabel}>{t('live.allowBackground')}</Text>
+                  </Pressable>
+                )}
+                <Pressable style={styles.inviteButton} onPress={stopShareHere} disabled={liveBusy} accessibilityRole="button">
+                  <Text style={[styles.inviteLabel, styles.liveStop]}>{t('live.stop')}</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable style={styles.inviteButton} onPress={() => shareHere(true)} disabled={liveBusy} accessibilityRole="button">
+                <Text style={styles.inviteLabel}>{live ? t('live.switchHere') : t('live.start')}</Text>
+              </Pressable>
+            )}
           </View>
         )}
         <View style={styles.stats}>
@@ -502,6 +679,21 @@ const styles = StyleSheet.create({
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
   chipText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  chipLive: { fontSize: 10 },
+  liveBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: radius.md, padding: 8 },
+  liveText: { flex: 1, fontSize: 12, color: colors.ink },
+  liveButtons: { flexDirection: 'row', gap: 6 },
+  liveStop: { color: colors.danger },
+  liveDot: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 3,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  liveInitial: { fontSize: 13, fontWeight: '900' },
   inviteButton: {
     marginLeft: 'auto',
     paddingHorizontal: 12,

@@ -43,6 +43,20 @@ export async function buildDiagnostics(db: SQLiteDatabase, { client, userId, las
            (SELECT COUNT(*) FROM media WHERE remote_path IS NULL AND author_id IS NULL) AS files`);
   add(`waiting to upload: points=${pending?.points} places=${pending?.pois} media=${pending?.media} files=${pending?.files}`);
   const deletes = await db.getAllAsync<{ kind: string; n: number }>('SELECT kind, COUNT(*) AS n FROM pending_deletes GROUP BY kind');
+  const live = await db.getAllAsync<{ key: string; value: string | null }>("SELECT key, value FROM kv WHERE key LIKE 'live.%' OR key = 'location.service'");
+  const liveState = live.find((r) => r.key === 'live.state')?.value;
+  let liveLine = 'off';
+  try {
+    if (liveState) {
+      const st = JSON.parse(liveState) as { tripUuid: string; startedAt: number };
+      liveLine = `trip ${short(st.tripUuid)} since ${new Date(st.startedAt).toISOString()}`;
+    }
+  } catch {
+    liveLine = 'unreadable';
+  }
+  const sent = live.find((r) => r.key === 'live.lastSentAt')?.value;
+  add(`live sharing: ${liveLine}  last sent: ${sent ? new Date(Number(sent)).toISOString() : '-'}  service: ${live.find((r) => r.key === 'location.service')?.value ?? '-'}`);
+  add(`live pending server deletes: ${live.find((r) => r.key === 'live.pendingStop')?.value ?? '[]'}`);
   add(`pending server deletes: ${deletes.length ? deletes.map((d) => `${d.kind}=${d.n}`).join(' ') : 'none'}`);
 
   if (!client || !userId) {

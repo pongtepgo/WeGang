@@ -19,4 +19,6 @@ psql_run < supabase/migrations/20261228000000_init_backup_schema.sql
 psql_run < supabase/tests/legacy.sql   # data that exists before the group migration
 psql_run < supabase/migrations/20261229000000_group_trips.sql
 psql_run < supabase/migrations/20261230000000_owner_reads_own_trips.sql
+psql_run < supabase/migrations/20261231000000_live_locations.sql
 node supabase/tests/rls.mjs
+node supabase/tests/live.mjs

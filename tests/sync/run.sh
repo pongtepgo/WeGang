@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 status=0
-for suite in single-user restore shared; do
+for suite in single-user restore shared live; do
   echo "== $suite"
   node --no-warnings "$suite.mjs" || status=1
 done

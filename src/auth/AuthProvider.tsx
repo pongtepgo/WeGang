@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { supabase } from '@/lib/supabase';
+import { stopSharing } from '@/live/sharing';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
+    await stopSharing({ optOut: false }).catch(() => undefined);
     await supabase.auth.signOut();
   }, []);
 

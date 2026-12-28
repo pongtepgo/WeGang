@@ -171,6 +171,24 @@ export const en = {
 
   'tracking.notificationTitle': 'WeGang is recording your trip',
   'tracking.notificationBody': 'Tap to open the trip.',
+  'live.notificationTitle': 'WeGang is sharing your location',
+  'live.notificationBody': 'Members of "{trip}" can see where you are.',
+  'live.sharingHere': 'Sharing your location with members · stops at {time}',
+  'live.foregroundOnly': 'only while the app is open',
+  'live.allowBackground': 'Also when closed',
+  'live.stop': 'Stop sharing',
+  'live.start': 'Share location',
+  'live.switchHere': 'Share this trip instead',
+  'live.sharingOther': 'Sharing your location in "{trip}"',
+  'live.notSharing': 'You are not sharing your location in this trip.',
+  'live.off': 'Location sharing is off for this trip.',
+  'live.justNow': 'just now',
+  'live.minutesAgo': '{n} min ago',
+  'live.hoursAgo': '{n} h ago',
+  'live.updated': 'Updated {ago}',
+  'live.noPosition': '{name} is not sharing a location right now.',
+  'live.showOnMap': 'Show {name} on the map',
+  'live.locationDenied': 'Location permission is required to share your location.',
 } as const;
 
 export type StringKey = keyof typeof en;
