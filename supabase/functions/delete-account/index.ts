@@ -72,6 +72,12 @@ Deno.serve(async (req) => {
     await admin.storage.from('media').remove([`${userId}/`]).catch(() => undefined);
   }
 
+  // The profile picture (private avatars bucket, <user_id>/avatar.jpg).
+  const { error: avatarErr } = await admin.storage.from('avatars').remove([`${userId}/avatar.jpg`]);
+  if (avatarErr) {
+    console.warn('delete avatar failed', avatarErr.message);
+    storageErrors++;
+  }
   // 2. Delete the auth.users row (cascades to all table rows).
   const { error: deleteErr } = await admin.auth.admin.deleteUser(userId);
   if (deleteErr) {

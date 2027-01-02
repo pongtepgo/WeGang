@@ -353,6 +353,14 @@ export const en = {
   'me.terms': 'Terms & Conditions',
   'me.privacy': 'Privacy Policy',
   'me.welcome': 'Show the welcome screens again',
+  'avatar.change': 'Change profile picture',
+  'avatar.choose': 'Choose a picture from your phone',
+  'avatar.remove': 'Remove my picture',
+  'avatar.failed': 'Could not update the picture. Check your connection and try again.',
+  'avatar.tooLarge': 'That picture is larger than 5 MB. Choose a smaller one.',
+  'avatar.denied': 'Allow access to your photos to choose a picture.',
+  'me.signedOutName': 'Not signed in',
+  'me.signedOutHint': 'Sign in to back up your trips and join group trips.',
 } as const;
 
 export type StringKey = keyof typeof en;

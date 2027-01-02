@@ -5,10 +5,14 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
 import { useAuth } from '@/auth/AuthProvider';
+import { ActionSheet } from '@/components/ActionSheet';
+import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { Button, Card } from '@/components/ui';
 import { getKv, setKv } from '@/db/repo';
 import { useI18n, type LangPreference } from '@/i18n';
+import { avatarInitial, type AvatarProfile } from '@/lib/avatar';
+import { avatarUrl, pickAndUploadAvatar, removeAvatar } from '@/lib/avatar-upload';
 import { buildDiagnostics } from '@/lib/diagnostics';
 import { formatDateTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -58,23 +62,61 @@ export default function SettingsScreen() {
   const [nameSaved, setNameSaved] = useState(false);
   const userId = auth.user?.id ?? null;
 
-  // The name friends see in shared trips (starts as the Google account name).
+  // The name friends see in shared trips (starts as the Google account name) and the profile picture.
+  const [profile, setProfile] = useState<AvatarProfile | null>(null);
+  const [pictureUrl, setPictureUrl] = useState<string | null>(null);
+  const [pictureMenu, setPictureMenu] = useState(false);
+  const [pictureBusy, setPictureBusy] = useState(false);
+  const [profileVersion, setProfileVersion] = useState(0);
   useEffect(() => {
-    if (!supabase || !userId) return;
+    if (!supabase || !userId) {
+      setProfile(null);
+      setPictureUrl(null);
+      return;
+    }
     let active = true;
     supabase
       .from('profiles')
-      .select('display_name')
+      .select('display_name, avatar_url, avatar_path')
       .eq('id', userId)
       .maybeSingle()
-      .then(({ data }) => {
-        if (active && data) setDisplayName(data.display_name ?? '');
+      .then(async ({ data }) => {
+        if (!active || !data) return;
+        setDisplayName(data.display_name ?? '');
+        setProfile(data);
+        const url = supabase ? await avatarUrl(supabase, data) : null;
+        if (active) setPictureUrl(url);
       });
     return () => {
       active = false;
     };
-  }, [userId]);
-
+  }, [userId, profileVersion]);
+  async function changePicture() {
+    if (!supabase || !userId) return;
+    setPictureBusy(true);
+    try {
+      const result = await pickAndUploadAvatar(supabase, userId);
+      if (result === 'done') setProfileVersion((v) => v + 1);
+      else if (result === 'too-large') Alert.alert(t('avatar.tooLarge'));
+      else if (result === 'denied') Alert.alert(t('avatar.denied'));
+    } catch {
+      Alert.alert(t('avatar.failed'));
+    } finally {
+      setPictureBusy(false);
+    }
+  }
+  async function clearPicture() {
+    if (!supabase || !userId) return;
+    setPictureBusy(true);
+    try {
+      await removeAvatar(supabase, userId);
+      setProfileVersion((v) => v + 1);
+    } catch {
+      Alert.alert(t('avatar.failed'));
+    } finally {
+      setPictureBusy(false);
+    }
+  }
   async function shareDiagnostics() {
     try {
       const report = await buildDiagnostics(db, {
@@ -157,6 +199,36 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.profileHeader}>
+        <Pressable
+          onPress={() => setPictureMenu(true)}
+          disabled={!auth.user || pictureBusy}
+          accessibilityRole="button"
+          accessibilityLabel={t('avatar.change')}
+        >
+          <Avatar uri={pictureUrl} initial={avatarInitial(displayName, auth.user?.email)} size={84} />
+          {auth.user && (
+            <View style={styles.cameraBadge}>
+              <Icon name="camera" size={14} color={colors.onAccent} />
+            </View>
+          )}
+        </Pressable>
+        <Text style={styles.profileName} numberOfLines={1}>
+          {auth.user ? displayName || auth.user.email || '' : t('me.signedOutName')}
+        </Text>
+        <Text style={styles.profileSub} numberOfLines={1}>
+          {auth.user ? auth.user.email ?? '' : t('me.signedOutHint')}
+        </Text>
+      </View>
+      <ActionSheet
+        visible={pictureMenu}
+        title={t('avatar.change')}
+        onClose={() => setPictureMenu(false)}
+        actions={[
+          { label: t('avatar.choose'), onPress: changePicture },
+          ...(profile?.avatar_path ? [{ label: t('avatar.remove'), onPress: clearPicture, destructive: true }] : []),
+        ]}
+      />
       <Text style={styles.section}>{t('account.title')}</Text>
       <Card style={styles.guide}>
         {!auth.configured ? (
@@ -276,6 +348,22 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  profileHeader: { alignItems: 'center', gap: 4, paddingVertical: 12 },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.accent,
+    borderWidth: 2,
+    borderColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileName: { fontSize: 20, fontWeight: '700', color: colors.primary, marginTop: 8 },
+  profileSub: { fontSize: 13, color: colors.muted },
   links: { paddingVertical: 4 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   linkLabel: { flex: 1, fontSize: 15, color: colors.ink },
