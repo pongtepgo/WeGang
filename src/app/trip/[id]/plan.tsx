@@ -2,9 +2,11 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useAuth } from '@/auth/AuthProvider';
+import { Button } from '@/components/ui';
 import { getTrip, listMembers, listPlanStops, movePlanStop, setPlanStopDone } from '@/db/repo';
 import type { PlanStop, Trip, TripMember } from '@/db/types';
 import { useI18n } from '@/i18n';
@@ -150,9 +152,7 @@ export default function PlanScreen() {
             <Text style={styles.nextText}>{next ? t('plan.next', { title: next.title }) : t('plan.allDone')}</Text>
           </View>
         )}
-        {isOwner && <Pressable style={styles.addButton} onPress={() => openStop()} accessibilityRole="button">
-          <Text style={styles.addLabel}>{t('plan.add')}</Text>
-        </Pressable>}
+        {isOwner && <Button label={t('plan.add')} icon="plus" variant="accent" onPress={() => openStop()} />}
         {isOwner && stops.length > 0 && <Text style={styles.hint}>{t('plan.longPressHint')}</Text>}
         {!isOwner && stops.length > 0 && <Text style={styles.hint}>{t('plan.memberHint')}</Text>}
         {stops.length === 0 && <Text style={styles.empty}>{t(isOwner ? 'plan.empty.owner' : 'plan.empty.member')}</Text>}
@@ -170,16 +170,28 @@ export default function PlanScreen() {
                   {style.emoji} {s.title}
                 </Text>
                 <Text style={styles.cardKind}>{t(`plan.kind.${s.kind}`)}</Text>
-                {s.planned_at !== null && <Text style={styles.cardMeta}>🕒 {t('plan.planned', { time: formatDateTime(s.planned_at, lang) })}</Text>}
+                {s.planned_at !== null && (
+                  <View style={styles.metaRow}>
+                    <Icon name="clock" size={14} color={colors.muted} />
+                    <Text style={styles.cardMeta}>{t('plan.planned', { time: formatDateTime(s.planned_at, lang) })}</Text>
+                  </View>
+                )}
                 {s.note ? <Text style={styles.cardNote}>{s.note}</Text> : null}
-                {done && <Text style={styles.cardDoneText}>✓ {doneBy(s)}</Text>}
+                {done && (
+                  <View style={styles.metaRow}>
+                    <Icon name="circle-check" size={14} color={colors.success} />
+                    <Text style={styles.cardDoneText}>{doneBy(s)}</Text>
+                  </View>
+                )}
                 <View style={styles.actions}>
                   <Pressable style={styles.action} onPress={() => navigate(s)} accessibilityRole="button">
-                    <Text style={styles.actionText}>➤ {t('plan.navigate')}</Text>
+                    <Icon name="navigation" size={14} color={colors.primary} />
+                    <Text style={styles.actionText}>{t('plan.navigate')}</Text>
                   </Pressable>
                   {canTick && (
                     <Pressable style={[styles.action, !done && styles.actionPrimary]} onPress={() => toggleDone(s)} accessibilityRole="button">
-                      <Text style={[styles.actionText, !done && styles.actionTextPrimary]}>{done ? t('plan.unmark') : `✓ ${t('plan.markReached')}`}</Text>
+                      {!done && <Icon name="check" size={14} color="#fff" />}
+                      <Text style={[styles.actionText, !done && styles.actionTextPrimary]}>{done ? t('plan.unmark') : t('plan.markReached')}</Text>
                     </Pressable>
                   )}
                 </View>
@@ -187,13 +199,13 @@ export default function PlanScreen() {
               {isOwner && (
                 <View style={styles.owner}>
                   <Pressable onPress={() => move(s, -1)} disabled={i === 0} hitSlop={6} accessibilityLabel={t('plan.moveUp')} style={[styles.round, i === 0 && styles.dim]}>
-                    <Text style={styles.roundText}>▲</Text>
+                    <Icon name="chevron-up" size={16} color={colors.primary} />
                   </Pressable>
                   <Pressable onPress={() => move(s, 1)} disabled={i === stops.length - 1} hitSlop={6} accessibilityLabel={t('plan.moveDown')} style={[styles.round, i === stops.length - 1 && styles.dim]}>
-                    <Text style={styles.roundText}>▼</Text>
+                    <Icon name="chevron-down" size={16} color={colors.primary} />
                   </Pressable>
                   <Pressable onPress={() => openStop(s)} hitSlop={6} accessibilityLabel={t('plan.edit')} style={styles.round}>
-                    <Text style={styles.roundText}>✎</Text>
+                    <Icon name="pencil" size={15} color={colors.primary} />
                   </Pressable>
                 </View>
               )}
@@ -211,31 +223,29 @@ const styles = StyleSheet.create({
   pin: { width: 30, height: 30, borderRadius: 15, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   pinText: { color: '#fff', fontWeight: '900', fontSize: 13 },
   list: { padding: 12, gap: 10, paddingBottom: 40 },
-  summary: { backgroundColor: colors.surface, borderRadius: radius.md, padding: 12, gap: 4 },
+  summary: { backgroundColor: colors.backgroundSoft, borderRadius: radius.md, padding: 12, gap: 4 },
   summaryText: { fontSize: 13, color: colors.muted },
-  nextText: { fontSize: 15, fontWeight: '800', color: colors.ink },
-  addButton: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 12, alignItems: 'center' },
-  addLabel: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  nextText: { fontSize: 15, fontWeight: '700', color: colors.primary },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   hint: { fontSize: 12, color: colors.muted, textAlign: 'center' },
   empty: { fontSize: 14, color: colors.muted, textAlign: 'center', padding: 24, lineHeight: 20 },
-  card: { flexDirection: 'row', gap: 10, backgroundColor: colors.surface, borderRadius: radius.md, padding: 12 },
+  card: { flexDirection: 'row', gap: 10, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 12 },
   cardDone: { opacity: 0.75 },
   badge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   badgeText: { color: '#fff', fontWeight: '900', fontSize: 13 },
   cardBody: { flex: 1, gap: 3 },
-  cardTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  cardTitle: { fontSize: 16, fontWeight: '600', color: colors.primary },
   strike: { textDecorationLine: 'line-through', color: colors.muted },
   cardKind: { fontSize: 12, color: colors.muted },
   cardMeta: { fontSize: 13, color: colors.ink },
   cardNote: { fontSize: 13, color: colors.ink, lineHeight: 18 },
   cardDoneText: { fontSize: 13, color: colors.success, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: 8, marginTop: 6, flexWrap: 'wrap' },
-  action: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.primary, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   actionPrimary: { backgroundColor: colors.success, borderColor: colors.success },
-  actionText: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  actionText: { fontSize: 13, fontWeight: '600', color: colors.primary },
   actionTextPrimary: { color: '#fff' },
   owner: { gap: 6, alignItems: 'center' },
-  round: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  roundText: { fontSize: 13, color: colors.ink },
+  round: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.backgroundSoft, alignItems: 'center', justifyContent: 'center' },
   dim: { opacity: 0.3 },
 });

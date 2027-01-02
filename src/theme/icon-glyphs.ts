@@ -41,5 +41,10 @@ export const ICON_GLYPHS = {
   'list-checks': 0xe1d0,
   'radio-tower': 0xe404,
   'download': 0xe0b2,
+  'chevron-up': 0xe070,
+  'chevron-down': 0xe06d,
+  'pencil': 0xe1f9,
+  'clock': 0xe087,
+  'circle-check': 0xe226,
 } as const;
 export type IconName = keyof typeof ICON_GLYPHS;
