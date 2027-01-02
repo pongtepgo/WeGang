@@ -481,6 +481,10 @@ export const en = {
   'news.published': 'Published {time}',
   'news.expires': 'Until {time}',
   'news.notFound': 'This article is no longer available.',
+  'settings.theme': 'Appearance',
+  'settings.theme.light': 'Light',
+  'settings.theme.dark': 'Dark',
+  'settings.theme.hint': 'The app restarts to change the colours. Following the phone setting comes with the next app version.',
 } as const;
 
 export type StringKey = keyof typeof en;

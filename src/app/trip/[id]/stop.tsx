@@ -214,6 +214,7 @@ export default function StopFormScreen() {
         ref={mapRef}
         style={styles.map}
         provider={PROVIDER_GOOGLE}
+        customMapStyle={colors.mapStyle}
         initialRegion={initialRegion}
         showsUserLocation
         onPress={(e) => setCoord({ lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude })}

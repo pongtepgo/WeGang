@@ -127,6 +127,7 @@ export default function PlanScreen() {
         ref={mapRef}
         style={{ height: Math.round(height * 0.34) }}
         provider={PROVIDER_GOOGLE}
+        customMapStyle={colors.mapStyle}
         initialRegion={{ latitude: 13.75, longitude: 100.5, latitudeDelta: 8, longitudeDelta: 8 }}
         showsUserLocation
         showsMyLocationButton

@@ -46,7 +46,7 @@ export function ActionSheet({ visible, title, actions, onClose }: { visible: boo
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 20 },
   title: { fontSize: 13, fontWeight: '800', color: colors.muted, textAlign: 'center', paddingVertical: 10 },
   row: { minHeight: 52, justifyContent: 'center', alignItems: 'center', borderRadius: radius.md },

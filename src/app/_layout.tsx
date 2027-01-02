@@ -77,7 +77,7 @@ export default function RootLayout() {
       <I18nProvider>
         <AuthProvider>
           <SyncProvider>
-            <StatusBar style="dark" />
+            <StatusBar style={colors.statusBar} />
             <NotificationEffects />
             <RootStack />
           </SyncProvider>

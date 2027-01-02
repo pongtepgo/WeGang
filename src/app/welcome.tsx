@@ -12,7 +12,7 @@ import { Button } from '@/components/ui';
 import { setKv } from '@/db/repo';
 import { useI18n } from '@/i18n';
 import { legalUrl } from '@/lib/web-links';
-import { colors, radius } from '@/theme';
+import { brand, colors, radius } from '@/theme';
 import type { IconName } from '@/theme/icon-glyphs';
 
 /** Bump when the terms change in a way users must accept again. */
@@ -151,7 +151,7 @@ export default function WelcomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.primary },
+  container: { flex: 1, backgroundColor: brand.navy },
   topRow: { alignItems: 'flex-end', paddingHorizontal: 20 },
   langSwitch: { flexDirection: 'row', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', overflow: 'hidden' },
   langOption: { paddingHorizontal: 14, paddingVertical: 5 },

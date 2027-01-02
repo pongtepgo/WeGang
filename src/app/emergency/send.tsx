@@ -189,7 +189,7 @@ export default function EmergencySendScreen() {
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 12, paddingBottom: 40 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  notice: { flexDirection: 'row', gap: 10, backgroundColor: '#fdecea', borderRadius: radius.md, padding: 12 },
+  notice: { flexDirection: 'row', gap: 10, backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: 12 },
   noticeText: { flex: 1, fontSize: 13, lineHeight: 20, color: colors.ink },
   label: { fontSize: 13, fontWeight: '600', color: colors.primary, marginTop: 6 },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
   kindTextOn: { fontWeight: '600', color: colors.onAccent },
   input: { minHeight: 80, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, fontSize: 16, color: colors.ink },
   muted: { fontSize: 12, color: colors.muted },
-  hold: { height: 64, borderRadius: radius.lg, backgroundColor: '#8e1c1c', overflow: 'hidden', justifyContent: 'center', marginTop: 8 },
+  hold: { height: 64, borderRadius: radius.lg, backgroundColor: colors.dangerStrong, overflow: 'hidden', justifyContent: 'center', marginTop: 8 },
   holdOff: { opacity: 0.45 },
   holdFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.danger },
   holdContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },

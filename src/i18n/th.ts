@@ -483,4 +483,8 @@ export const th: Record<StringKey, string> = {
   'news.published': 'เผยแพร่ {time}',
   'news.expires': 'ถึง {time}',
   'news.notFound': 'บทความนี้ไม่มีแล้ว',
+  'settings.theme': 'ธีม',
+  'settings.theme.light': 'สว่าง',
+  'settings.theme.dark': 'มืด',
+  'settings.theme.hint': 'แอปจะเปิดใหม่เพื่อเปลี่ยนสี ตัวเลือกตามการตั้งค่าของเครื่องจะมาพร้อมแอปรุ่นถัดไป',
 };

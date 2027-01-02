@@ -189,7 +189,7 @@ export default function ExploreScreen() {
           <View style={styles.viewSwitch}>
             {(['list', 'map'] as const).map((v) => (
               <Pressable key={v} onPress={() => setView(v)} style={[styles.viewOption, view === v && styles.viewOptionOn]} accessibilityRole="tab" accessibilityState={{ selected: view === v }}>
-                <Icon name={v} size={16} color={view === v ? '#fff' : colors.primary} />
+                <Icon name={v} size={16} color={view === v ? colors.onPrimary : colors.primary} />
                 <Text style={[styles.viewText, view === v && styles.viewTextOn]}>{t(v === 'list' ? 'explore.view.list' : 'explore.view.map')}</Text>
               </Pressable>
             ))}
@@ -216,6 +216,7 @@ export default function ExploreScreen() {
             style={styles.flex}
             provider={PROVIDER_GOOGLE}
             showsUserLocation
+            customMapStyle={colors.mapStyle}
             initialRegion={here ? { latitude: here.lat, longitude: here.lng, latitudeDelta: 0.5, longitudeDelta: 0.5 } : { latitude: 13.75, longitude: 100.5, latitudeDelta: 8, longitudeDelta: 8 }}
           >
             {items.map((p) =>
@@ -287,7 +288,7 @@ const styles = StyleSheet.create({
   segment: { flex: 1, paddingVertical: 8, borderRadius: radius.sm, alignItems: 'center' },
   segmentOn: { backgroundColor: colors.primary },
   segmentText: { fontSize: 13, color: colors.primary },
-  segmentTextOn: { color: '#fff', fontWeight: '600' },
+  segmentTextOn: { color: colors.onPrimary, fontWeight: '600' },
   controls: { paddingHorizontal: 16, paddingTop: 12, gap: 10 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12 },
   search: { flex: 1, paddingVertical: 10, fontSize: 15, color: colors.ink },
@@ -301,7 +302,7 @@ const styles = StyleSheet.create({
   viewOption: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6 },
   viewOptionOn: { backgroundColor: colors.primary },
   viewText: { fontSize: 13, color: colors.primary },
-  viewTextOn: { color: '#fff', fontWeight: '600' },
+  viewTextOn: { color: colors.onPrimary, fontWeight: '600' },
   locate: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   locateText: { flex: 1, fontSize: 12, color: colors.primary, textDecorationLine: 'underline' },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.backgroundSoft, borderRadius: radius.sm, padding: 8 },

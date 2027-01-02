@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   value: { fontSize: 16, color: colors.ink },
   placeholder: { fontSize: 16, color: colors.muted },
   clear: { fontSize: 14, fontWeight: '700', color: colors.primary },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 20 },
+  backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 20 },
   sheet: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 16, gap: 12 },
   columns: { flexDirection: 'row', gap: 8 },
   columnTitle: { fontSize: 12, fontWeight: '800', color: colors.muted, textAlign: 'center', marginBottom: 4 },
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   item: { height: ITEM_HEIGHT, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   itemOn: { backgroundColor: colors.primary },
   itemText: { fontSize: 16, color: colors.ink },
-  itemTextOn: { color: '#fff', fontWeight: '800' },
+  itemTextOn: { color: colors.onPrimary, fontWeight: '800' },
   actions: { flexDirection: 'row', gap: 8 },
   flex: { flex: 1 },
 });

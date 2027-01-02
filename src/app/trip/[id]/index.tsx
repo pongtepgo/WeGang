@@ -520,6 +520,7 @@ export default function TripScreen() {
         ref={mapRef}
         style={{ height: Math.round(height * 0.34) }}
         provider={PROVIDER_GOOGLE}
+        customMapStyle={colors.mapStyle}
         initialRegion={{ latitude: 13.75, longitude: 100.5, latitudeDelta: 8, longitudeDelta: 8 }}
         showsUserLocation
         showsMyLocationButton
@@ -687,7 +688,7 @@ export default function TripScreen() {
                     value={trip.remind_muted === 0}
                     onValueChange={toggleRemind}
                     trackColor={{ true: colors.accent, false: colors.border }}
-                    thumbColor={trip.remind_muted === 0 ? colors.primary : '#f4f4f4'}
+                    thumbColor={trip.remind_muted === 0 ? colors.primary : colors.switchOff}
                   />
                 </View>
                 {trip.remind_muted === 0 && !notifAllowed && (
@@ -823,8 +824,8 @@ const styles = StyleSheet.create({
   },
   listHeader: { gap: 10 },
   listContent: { padding: 14, paddingBottom: 48 },
-  banner: { backgroundColor: '#fff4e6', borderRadius: radius.md, padding: 10 },
-  bannerText: { color: '#a8590a', fontSize: 12 },
+  banner: { backgroundColor: colors.warnSoft, borderRadius: radius.md, padding: 10 },
+  bannerText: { color: colors.warnText, fontSize: 12 },
   membersRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chips: { gap: 6, alignItems: 'center' },
   chip: {

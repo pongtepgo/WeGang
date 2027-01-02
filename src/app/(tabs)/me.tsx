@@ -16,10 +16,11 @@ import { avatarUrl, pickAndUploadAvatar, removeAvatar } from '@/lib/avatar-uploa
 import { buildDiagnostics } from '@/lib/diagnostics';
 import { formatDateTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
+import { switchTheme } from '@/lib/theme-choice';
 import { legalUrl } from '@/lib/web-links';
 import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/presets';
 import { useSync } from '@/sync/SyncProvider';
-import { colors } from '@/theme';
+import { colors, themeName, type ThemeName } from '@/theme';
 import type { IconName } from '@/theme/icon-glyphs';
 
 const LANGUAGES: LangPreference[] = ['system', 'th', 'en'];
@@ -305,6 +306,20 @@ export default function SettingsScreen() {
         ))}
       </Card>
 
+      <Text style={styles.section}>{t('settings.theme')}</Text>
+      <Card>
+        {(['light', 'dark'] as ThemeName[]).map((name) => (
+          <Option
+            key={name}
+            label={t(name === 'light' ? 'settings.theme.light' : 'settings.theme.dark')}
+            selected={themeName === name}
+            onPress={() => {
+              if (name !== themeName) void switchTheme(db, name);
+            }}
+          />
+        ))}
+        <Text style={styles.note}>{t('settings.theme.hint')}</Text>
+      </Card>
       <Text style={styles.section}>{t('settings.quality')}</Text>
       <Card>
         {QUALITIES.map((q) => (

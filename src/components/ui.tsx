@@ -20,7 +20,7 @@ type ButtonProps = {
 export function Button({ label, onPress, variant = 'primary', disabled, loading, style, icon, compact }: ButtonProps) {
   const bg =
     variant === 'primary' ? colors.primary : variant === 'accent' ? colors.accent : variant === 'danger' ? colors.danger : variant === 'light' ? 'transparent' : colors.surface;
-  const fg = variant === 'secondary' ? colors.primary : variant === 'light' ? '#fff' : variant === 'accent' ? colors.onAccent : '#fff';
+  const fg = variant === 'secondary' ? colors.primary : variant === 'light' ? '#fff' : variant === 'accent' ? colors.onAccent : variant === 'primary' ? colors.onPrimary : '#fff';
   return (
     <Pressable
       accessibilityRole="button"
