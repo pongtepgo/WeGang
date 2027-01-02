@@ -280,11 +280,11 @@ export async function applyPoiTypes(db: SQLiteDatabase, rows: Row[], me: string,
     const owner = normalizeUuid(r.user_id);
     const existing = await db.getFirstAsync<{ id: number }>('SELECT id FROM poi_types WHERE uuid = ? AND owner_id IS NOT NULL', uuid);
     if (existing) {
-      await db.runAsync('UPDATE poi_types SET name = ?, emoji = ?, color = ?, position = ?, owner_id = ? WHERE id = ?', r.name, r.emoji, r.color, r.position, owner, existing.id);
+      await db.runAsync('UPDATE poi_types SET name = ?, name_th = ?, name_en = ?, emoji = ?, color = ?, position = ?, owner_id = ? WHERE id = ?', r.name, r.name_th ?? null, r.name_en ?? null, r.emoji, r.color, r.position, owner, existing.id);
     } else {
       await db.runAsync(
-        'INSERT INTO poi_types (uuid, owner_id, name, emoji, color, position, dirty, on_server, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?)',
-        uuid, owner, r.name, r.emoji, r.color, r.position, ms(r.created_at)
+        'INSERT INTO poi_types (uuid, owner_id, name, name_th, name_en, emoji, color, position, dirty, on_server, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)',
+        uuid, owner, r.name, r.name_th ?? null, r.name_en ?? null, r.emoji, r.color, r.position, ms(r.created_at)
       );
       changed++;
     }
@@ -300,8 +300,8 @@ export async function applyPoiTypes(db: SQLiteDatabase, rows: Row[], me: string,
       const uuid = normalizeUuid(r.id);
       if (pending.has(uuid) || (await db.getFirstAsync('SELECT 1 FROM poi_types WHERE uuid = ?', uuid))) continue;
       await db.runAsync(
-        'INSERT INTO poi_types (uuid, owner_id, name, emoji, color, position, dirty, on_server, created_at) VALUES (?, NULL, ?, ?, ?, ?, 0, 1, ?)',
-        uuid, r.name, r.emoji, r.color, r.position, ms(r.created_at)
+        'INSERT INTO poi_types (uuid, owner_id, name, name_th, name_en, emoji, color, position, dirty, on_server, created_at) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 0, 1, ?)',
+        uuid, r.name, r.name_th ?? null, r.name_en ?? null, r.emoji, r.color, r.position, ms(r.created_at)
       );
       changed++;
     }

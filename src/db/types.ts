@@ -118,7 +118,10 @@ export type PoiType = {
   id: number;
   uuid: string;
   owner_id: string | null;
+  /** Fallback label (the Thai name if there is one, else the English one). */
   name: string;
+  name_th: string | null;
+  name_en: string | null;
   emoji: string;
   color: string;
   position: number;

@@ -10,7 +10,7 @@ import { useSync } from '@/sync/SyncProvider';
 import { useI18n } from '@/i18n';
 import { formatCoord } from '@/lib/format';
 import { typeChoices, type BuiltinKey } from '@/lib/poi-types';
-import { typeLabel } from '@/lib/poi-types-ui';
+import { customTypesOf, typeLabel } from '@/lib/poi-types-ui';
 import { colors, radius } from '@/theme';
 
 type Coord = { lat: number; lng: number };
@@ -22,7 +22,7 @@ export default function PoiFormScreen() {
   const db = useSQLiteContext();
   const { syncNow } = useSync();
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -136,7 +136,7 @@ export default function PoiFormScreen() {
       {readOnly && <Text style={styles.readOnly}>{t('group.readOnly', { name: readOnlyBy })}</Text>}
       <Text style={styles.label}>{t('poi.type')}</Text>
       <View style={styles.chips}>
-        {typeChoices({ customs, hidden, selected: type })
+        {typeChoices({ customs: customTypesOf(customs), hidden, selected: type })
           .filter((c) => !readOnly || c.value === type)
           .map((c) => {
             const on = c.value === type;
@@ -150,7 +150,7 @@ export default function PoiFormScreen() {
                 accessibilityState={{ selected: on }}
               >
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                  {c.emoji} {typeLabel(c, t)}
+                  {c.emoji} {typeLabel(c, t, lang)}
                 </Text>
               </Pressable>
             );

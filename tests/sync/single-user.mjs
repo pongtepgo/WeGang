@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { files } from './stubs.mjs';
 
 const R = (p) => import(new URL('../../src/' + p, import.meta.url).href);
-const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL } = await R('db/schema.ts');
+const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL, MIGRATION_V6_SQL } = await R('db/schema.ts');
 const repo = await R('db/repo.ts');
 const engine = await R('sync/engine.ts');
 
@@ -69,12 +69,12 @@ const USER = 'aaaaaaaa-0000-0000-0000-000000000001';
 await test('v1 -> v2 migration keeps data and assigns uuids', async () => {
   const db = fresh(); db.db.exec(MIGRATION_V1_SQL);
   db.db.exec("INSERT INTO trips(name,created_at,updated_at) VALUES ('Old',1,1); INSERT INTO pois(trip_id,title,lat,lng,created_at) VALUES (1,'P',1,1,1);");
-  db.db.exec(MIGRATION_V2_SQL); db.db.exec(MIGRATION_V3_SQL); db.db.exec(MIGRATION_V4_SQL); db.db.exec(MIGRATION_V5_SQL);
+  db.db.exec(MIGRATION_V2_SQL); db.db.exec(MIGRATION_V3_SQL); db.db.exec(MIGRATION_V4_SQL); db.db.exec(MIGRATION_V5_SQL); db.db.exec(MIGRATION_V6_SQL);
   const t = await db.getFirstAsync('SELECT * FROM trips'); assert.equal(t.uuid.length, 32); assert.equal(t.dirty, 1);
   assert.equal((await db.getFirstAsync('SELECT * FROM pois')).uuid.length, 32);
 });
 
-const setup = async () => { const db = fresh(); db.db.exec(MIGRATION_V1_SQL); db.db.exec(MIGRATION_V2_SQL); db.db.exec(MIGRATION_V3_SQL); db.db.exec(MIGRATION_V4_SQL); db.db.exec(MIGRATION_V5_SQL); return db; };
+const setup = async () => { const db = fresh(); db.db.exec(MIGRATION_V1_SQL); db.db.exec(MIGRATION_V2_SQL); db.db.exec(MIGRATION_V3_SQL); db.db.exec(MIGRATION_V4_SQL); db.db.exec(MIGRATION_V5_SQL); db.db.exec(MIGRATION_V6_SQL); return db; };
 
 await test('first sync uploads trips, places, points, files, media rows', async () => {
   const db = await setup(); const srv = new FakeServer(USER);

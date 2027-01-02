@@ -17,6 +17,7 @@ import type { PoiType } from '@/db/types';
 import { useI18n } from '@/i18n';
 import {
   BUILTIN_TYPES,
+  customTypeName,
   EMOJI_CHOICES,
   MAX_CUSTOM_TYPES,
   MAX_TYPE_EMOJI,
@@ -27,7 +28,7 @@ import {
 import { useSync } from '@/sync/SyncProvider';
 import { colors, radius } from '@/theme';
 
-type Draft = { id: number | null; name: string; emoji: string; color: string };
+type Draft = { id: number | null; nameTh: string; nameEn: string; emoji: string; color: string };
 
 const ERROR_KEY: Record<PoiTypeErrorReason, 'types.errName' | 'types.errEmoji' | 'types.errColor' | 'types.errTooMany' | 'common.error'> = {
   name: 'types.errName',
@@ -40,7 +41,7 @@ const ERROR_KEY: Record<PoiTypeErrorReason, 'types.errName' | 'types.errEmoji' |
 /** My own place types (add, edit, delete) and which built-in types appear in the list. */
 export default function PoiTypesScreen() {
   const db = useSQLiteContext();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { syncNow } = useSync();
   const [mine, setMine] = useState<PoiType[]>([]);
   const [hidden, setHidden] = useState<BuiltinKey[]>([]);
@@ -61,7 +62,7 @@ export default function PoiTypesScreen() {
     if (!draft) return;
     setSaving(true);
     try {
-      const input = { name: draft.name, emoji: draft.emoji, color: draft.color };
+      const input = { nameTh: draft.nameTh, nameEn: draft.nameEn, emoji: draft.emoji, color: draft.color };
       if (draft.id === null) await createPoiType(db, input);
       else await updatePoiType(db, draft.id, input);
       setDraft(null);
@@ -75,7 +76,7 @@ export default function PoiTypesScreen() {
   }
 
   function remove(type: PoiType) {
-    Alert.alert(t('types.deleteTitle', { name: type.name }), t('types.deleteBody'), [
+    Alert.alert(t('types.deleteTitle', { name: customTypeName({ name: type.name, nameTh: type.name_th, nameEn: type.name_en }, lang) }), t('types.deleteBody'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('types.delete'),
@@ -110,10 +111,17 @@ export default function PoiTypesScreen() {
             <View style={[styles.badge, { backgroundColor: type.color }]}>
               <Text style={styles.badgeEmoji}>{type.emoji}</Text>
             </View>
-            <Text style={styles.rowName} numberOfLines={1}>
-              {type.name}
-            </Text>
-            <Pressable onPress={() => setDraft({ id: type.id, name: type.name, emoji: type.emoji, color: type.color })} hitSlop={8} accessibilityRole="button">
+            <View style={styles.rowText}>
+              <Text style={styles.rowName} numberOfLines={1}>
+                {customTypeName({ name: type.name, nameTh: type.name_th, nameEn: type.name_en }, lang)}
+              </Text>
+              {type.name_th && type.name_en ? (
+                <Text style={styles.rowSub} numberOfLines={1}>
+                  {lang === 'th' ? type.name_en : type.name_th}
+                </Text>
+              ) : null}
+            </View>
+            <Pressable onPress={() => setDraft({ id: type.id, nameTh: type.name_th ?? '', nameEn: type.name_en ?? '', emoji: type.emoji, color: type.color })} hitSlop={8} accessibilityRole="button">
               <Text style={styles.link}>{t('types.edit')}</Text>
             </Pressable>
             <Pressable onPress={() => remove(type)} hitSlop={8} accessibilityRole="button">
@@ -126,7 +134,7 @@ export default function PoiTypesScreen() {
           label={t('types.add')}
           variant="secondary"
           disabled={mine.length >= MAX_CUSTOM_TYPES}
-          onPress={() => setDraft({ id: null, name: '', emoji: EMOJI_CHOICES[0], color: TYPE_COLORS[0] })}
+          onPress={() => setDraft({ id: null, nameTh: '', nameEn: '', emoji: EMOJI_CHOICES[0], color: TYPE_COLORS[0] })}
         />
       </Card>
 
@@ -157,20 +165,31 @@ export default function PoiTypesScreen() {
                     <Text style={styles.badgeEmoji}>{draft.emoji.trim() || '❔'}</Text>
                   </View>
                   <Text style={styles.rowName} numberOfLines={1}>
-                    {draft.name.trim() || t('types.namePlaceholder')}
+                    {customTypeName({ name: '', nameTh: draft.nameTh, nameEn: draft.nameEn }, lang) || t('types.namePlaceholderEn')}
                   </Text>
                 </View>
 
-                <Text style={styles.label}>{t('types.name')}</Text>
+                <Text style={styles.label}>{t('types.nameTh')}</Text>
                 <TextInput
                   style={styles.input}
-                  value={draft.name}
-                  onChangeText={(name) => setDraft({ ...draft, name })}
-                  placeholder={t('types.namePlaceholder')}
+                  value={draft.nameTh}
+                  onChangeText={(nameTh) => setDraft({ ...draft, nameTh })}
+                  placeholder={t('types.namePlaceholderTh')}
                   placeholderTextColor={colors.muted}
                   maxLength={MAX_TYPE_NAME}
                   autoFocus={draft.id === null}
                 />
+                <Text style={styles.label}>{t('types.nameEn')}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={draft.nameEn}
+                  onChangeText={(nameEn) => setDraft({ ...draft, nameEn })}
+                  placeholder={t('types.namePlaceholderEn')}
+                  placeholderTextColor={colors.muted}
+                  maxLength={MAX_TYPE_NAME}
+                  autoCapitalize="sentences"
+                />
+                <Text style={styles.hint}>{t('types.nameHint')}</Text>
 
                 <Text style={styles.label}>{t('types.emoji')}</Text>
                 <View style={styles.grid}>
@@ -216,7 +235,9 @@ const styles = StyleSheet.create({
   card: { gap: 10 },
   empty: { fontSize: 14, color: colors.muted },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rowName: { flex: 1, fontSize: 16, color: colors.ink, fontWeight: '600' },
+  rowText: { flex: 1 },
+  rowName: { fontSize: 16, color: colors.ink, fontWeight: '600' },
+  rowSub: { fontSize: 12, color: colors.muted },
   badge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
   badgeEmoji: { fontSize: 18 },
   link: { fontSize: 14, fontWeight: '700', color: colors.primary },

@@ -314,10 +314,15 @@ export const en = {
   'types.deleteBody': 'Your places with this type become general. Friends in your trips see them as general too.',
   'types.builtin': 'Built-in types',
   'types.builtinHint': 'Turn off the ones you do not want in the list. Places that already use them keep them.',
-  'types.errName': 'Please enter a name (up to 40 characters).',
+  'types.errName': 'Please enter a name in Thai or English (up to 40 characters each).',
   'types.errEmoji': 'Please choose an icon.',
   'types.errColor': 'Please choose a colour.',
   'types.errTooMany': 'You can have up to 30 types.',
+  'types.nameTh': 'Thai name',
+  'types.nameEn': 'English name',
+  'types.namePlaceholderTh': 'e.g. จุดชมพระอาทิตย์ตก',
+  'types.namePlaceholderEn': 'e.g. Sunset spot',
+  'types.nameHint': 'Fill in one or both. Each person sees the name in the language of their screen; if only one is filled, it is shown in both languages.',
 } as const;
 
 export type StringKey = keyof typeof en;

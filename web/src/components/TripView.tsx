@@ -12,7 +12,7 @@ import { TripMap, type Focus } from './TripMap';
 type Item = { kind: 'place'; at: number; place: Place } | { kind: 'media'; at: number; media: MediaItem };
 
 export function TripView({ data, notice, top, now }: { data: TripData; notice?: ReactNode; top?: ReactNode; now: number }) {
-  const { t, locale } = useI18n();
+  const { t, locale, lang } = useI18n();
   const people = useMemo(() => new Map(data.people.map((p) => [p.key, p])), [data.people]);
   const [focus, setFocus] = useState<Focus>(null);
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
@@ -187,7 +187,7 @@ export function TripView({ data, notice, top, now }: { data: TripData; notice?: 
                       <span className="entry-text">
                         <strong>{p.title}</strong>
                         {p.note && <span className="muted clamp">{p.note}</span>}
-                        <small>{typeLabel(p.type, t)} · {time} · {person?.name ?? t('trip.unknown')}</small>
+                        <small>{typeLabel(p.type, t, lang)} · {time} · {person?.name ?? t('trip.unknown')}</small>
                       </span>
                     </button>
                   );

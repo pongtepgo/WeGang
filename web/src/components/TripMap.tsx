@@ -38,7 +38,7 @@ export function TripMap(props: Props) {
 }
 
 function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMedia, selectedStop, onSelectStop, now, ageLabel, myPos }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const colorOf = (by: string) => people.get(by)?.color ?? '#868e96';
   const nameOf = (by: string) => people.get(by)?.name ?? t('trip.unknown');
   const live = (data.live ?? []).filter((l) => freshness(l.updatedAt, now) !== 'hidden');
@@ -107,7 +107,7 @@ function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMed
           <InfoWindow position={{ lat: selectedPlace.lat, lng: selectedPlace.lng }} onCloseClick={() => onSelectPlace(null)} pixelOffset={[0, -36]}>
             <div className="info">
               <strong>{selectedPlace.type.emoji} {selectedPlace.title}</strong>
-              <small>{typeLabel(selectedPlace.type, t)}</small>
+              <small>{typeLabel(selectedPlace.type, t, lang)}</small>
               {selectedPlace.note && <p>{selectedPlace.note}</p>}
               <small>{t('trip.by', { name: nameOf(selectedPlace.by) })}</small>
             </div>

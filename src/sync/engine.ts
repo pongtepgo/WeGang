@@ -342,6 +342,8 @@ async function pushPoiTypes(db: SQLiteDatabase, client: SupabaseClient, summary:
         batch.map((t) => ({
           id: t.uuid,
           name: t.name,
+          name_th: t.name_th,
+          name_en: t.name_en,
           emoji: t.emoji,
           color: t.color,
           position: t.position,

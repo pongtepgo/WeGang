@@ -30,7 +30,7 @@ import { getRecordingState, startRecording, stopRecording } from '@/location/tra
 import { useSync } from '@/sync/SyncProvider';
 import { planProgress } from '@/lib/plan';
 import { resolvePoiType } from '@/lib/poi-types';
-import { typeLabel } from '@/lib/poi-types-ui';
+import { customTypesOf, typeLabel } from '@/lib/poi-types-ui';
 import { colors, radius } from '@/theme';
 
 type TimelineItem = {
@@ -289,7 +289,7 @@ export default function TripScreen() {
         key: `poi-${p.id}`,
         kind: 'poi',
         ts: p.created_at,
-        title: `${resolvePoiType(p.type, customTypes).emoji} ${p.title}`,
+        title: `${resolvePoiType(p.type, customTypesOf(customTypes)).emoji} ${p.title}`,
         subtitle: p.author_id !== null ? t('group.addedBy', { name: authorName(p.author_id) }) : p.note,
         open: () => router.push({ pathname: '/trip/[id]/poi', params: { id: String(tripId), poiId: String(p.id) } }),
       });
@@ -490,14 +490,14 @@ export default function TripScreen() {
           />
         ))}
         {pois.map((p) => {
-          const type = resolvePoiType(p.type, customTypes);
+          const type = resolvePoiType(p.type, customTypesOf(customTypes));
           return (
             <Marker
               key={`poi-${p.id}-${type.emoji}-${type.color}`}
               coordinate={{ latitude: p.lat, longitude: p.lng }}
               title={p.title}
               description={
-                [typeLabel(type, t), p.author_id !== null ? t('group.addedBy', { name: authorName(p.author_id) }) : p.note]
+                [typeLabel(type, t, lang), p.author_id !== null ? t('group.addedBy', { name: authorName(p.author_id) }) : p.note]
                   .filter(Boolean)
                   .join(' · ') || undefined
               }

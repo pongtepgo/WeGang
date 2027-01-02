@@ -1,7 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { splitLegacyName } from '@/lib/poi-types';
 
 export const DB_NAME = 'wegang.db';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 export const MIGRATION_V1_SQL = `
   CREATE TABLE IF NOT EXISTS kv (
@@ -202,6 +203,24 @@ export const MIGRATION_V5_SQL = `
   DROP TABLE pending_deletes_v4;
 `;
 
+/**
+ * v6: custom place types get a Thai and an English name (both optional; `name` stays as the fallback).
+ * The older single name is sorted into one of them by backfillTypeNames(), run right after this SQL.
+ */
+export const MIGRATION_V6_SQL = `
+  ALTER TABLE poi_types ADD COLUMN name_th TEXT;
+  ALTER TABLE poi_types ADD COLUMN name_en TEXT;
+`;
+
+/** Thai letters make an older name the Thai name, anything else the English name (the server does the same). */
+export async function backfillTypeNames(db: { getAllAsync: SQLiteDatabase['getAllAsync']; runAsync: SQLiteDatabase['runAsync'] }) {
+  const rows = await db.getAllAsync<{ id: number; name: string }>('SELECT id, name FROM poi_types WHERE name_th IS NULL AND name_en IS NULL');
+  for (const row of rows) {
+    const { nameTh, nameEn } = splitLegacyName(row.name);
+    await db.runAsync('UPDATE poi_types SET name_th = ?, name_en = ? WHERE id = ?', nameTh, nameEn, row.id);
+  }
+}
+
 /** Runs once per app start on the provider's connection. Creates/migrates tables. */
 export async function migrateDb(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
@@ -215,6 +234,10 @@ export async function migrateDb(db: SQLiteDatabase) {
     if (current < 3) await txn.execAsync(MIGRATION_V3_SQL);
     if (current < 4) await txn.execAsync(MIGRATION_V4_SQL);
     if (current < 5) await txn.execAsync(MIGRATION_V5_SQL);
+    if (current < 6) {
+      await txn.execAsync(MIGRATION_V6_SQL);
+      await backfillTypeNames(txn);
+    }
     await txn.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
   });
 }

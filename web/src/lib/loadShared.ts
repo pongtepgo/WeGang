@@ -11,7 +11,7 @@ type Response = {
   trip: { name: string; note: string; created_at: string };
   people: { n: number; name: string | null; avatar_url: string | null; member: boolean }[];
   pois: { title: string; note: string; lat: number; lng: number; created_at: string; by: number; type?: string | null }[];
-  poi_types?: { key: string; name: string; emoji: string; color: string }[];
+  poi_types?: { key: string; name: string; name_th?: string | null; name_en?: string | null; emoji: string; color: string }[];
   media: { kind: 'photo' | 'video'; caption: string; lat: number | null; lng: number | null; taken_at: string; duration_ms: number | null; url: string; by: number }[];
   routes: SharedPoint[][];
   plan?: { kind: string; title: string; note: string; lat: number; lng: number; position: number; planned_at: string | null; done_at: string | null }[];
@@ -34,7 +34,7 @@ export async function loadSharedTrip(token: string, unknownName: string): Promis
   if (res.status === 404) throw new NotFoundError();
   if (!res.ok) throw new Error(`http_${res.status}`);
   const d = (await res.json()) as Response;
-  const customs = (d.poi_types ?? []).map((c) => ({ uuid: c.key, name: c.name, emoji: c.emoji, color: c.color, position: 0 }));
+  const customs = (d.poi_types ?? []).map((c) => ({ uuid: c.key, name: c.name, nameTh: c.name_th ?? null, nameEn: c.name_en ?? null, emoji: c.emoji, color: c.color, position: 0 }));
   const key = (n: number) => String(n);
   return {
     name: d.trip.name,

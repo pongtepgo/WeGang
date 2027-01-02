@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { distanceOfSessions, groupBySession } from '@/lib/geo';
 import { deleteMediaFile, deleteTripMediaFolder } from '@/lib/media-files';
 import { MAX_PLAN_STOPS, nextPosition, repack, swapPositions, validateStop } from '@/lib/plan';
-import { MAX_CUSTOM_TYPES, nextTypePosition, parseHidden, validateType, type BuiltinKey } from '@/lib/poi-types';
+import { MAX_CUSTOM_TYPES, nextTypePosition, parseHidden, primaryTypeName, validateType, type BuiltinKey } from '@/lib/poi-types';
 import type { Media, MediaKind, PlanKind, PlanStop, Poi, PoiType, TrackPoint, Trip, TripMember, TripSummary } from './types';
 
 // ─── key/value settings ────────────────────────────────────────────────────
@@ -300,7 +300,7 @@ export async function setPlanStopDone(db: SQLiteDatabase, id: number, done: bool
 }
 
 // ─── place types ───────────────────────────────────────────────────────────
-export type PoiTypeInput = { name: string; emoji: string; color: string };
+export type PoiTypeInput = { nameTh: string; nameEn: string; emoji: string; color: string };
 export type PoiTypeErrorReason = 'name' | 'emoji' | 'color' | 'too_many' | 'not_found';
 
 export class PoiTypeError extends Error {
@@ -324,8 +324,8 @@ export async function createPoiType(db: SQLiteDatabase, input: PoiTypeInput): Pr
     const mine = await listPoiTypes(db, null);
     if (mine.length >= MAX_CUSTOM_TYPES) throw new PoiTypeError('too_many');
     const res = await db.runAsync(
-      'INSERT INTO poi_types (uuid, owner_id, name, emoji, color, position, created_at) VALUES (lower(hex(randomblob(16))), NULL, ?, ?, ?, ?, ?)',
-      input.name.trim(), input.emoji.trim(), input.color, nextTypePosition(mine), Date.now()
+      'INSERT INTO poi_types (uuid, owner_id, name, name_th, name_en, emoji, color, position, created_at) VALUES (lower(hex(randomblob(16))), NULL, ?, ?, ?, ?, ?, ?, ?)',
+      primaryTypeName(input.nameTh, input.nameEn), input.nameTh.trim() || null, input.nameEn.trim() || null, input.emoji.trim(), input.color, nextTypePosition(mine), Date.now()
     );
     id = res.lastInsertRowId;
   });
@@ -336,8 +336,8 @@ export async function updatePoiType(db: SQLiteDatabase, id: number, input: PoiTy
   const problem = validateType(input);
   if (problem) throw new PoiTypeError(problem);
   const res = await db.runAsync(
-    'UPDATE poi_types SET name = ?, emoji = ?, color = ?, dirty = 1 WHERE id = ? AND owner_id IS NULL',
-    input.name.trim(), input.emoji.trim(), input.color, id
+    'UPDATE poi_types SET name = ?, name_th = ?, name_en = ?, emoji = ?, color = ?, dirty = 1 WHERE id = ? AND owner_id IS NULL',
+    primaryTypeName(input.nameTh, input.nameEn), input.nameTh.trim() || null, input.nameEn.trim() || null, input.emoji.trim(), input.color, id
   );
   if (res.changes === 0) throw new PoiTypeError('not_found');
 }

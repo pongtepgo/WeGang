@@ -71,10 +71,13 @@ export async function loadMemberTrip(
 
   // The owner's custom place types (people in the trip may read them).
   const ownerId = members.find((m) => m.role === 'owner')?.user_id;
-  const typeRows = ownerId
-    ? await fetchAll((f, t) => client.from('poi_types').select('id,name,emoji,color,position').eq('user_id', String(ownerId)).order('position').order('id').range(f, t)).catch(() => [] as Row[])
+  const typeQuery = (columns: string) =>
+    fetchAll((f, t) => client.from('poi_types').select(columns as '*').eq('user_id', String(ownerId)).order('position').order('id').range(f, t));
+  // The two names come with a later migration; an older database still works with the single name.
+  const typeRows: Row[] = ownerId
+    ? await typeQuery('id,name,name_th,name_en,emoji,color,position').catch(() => typeQuery('id,name,emoji,color,position')).catch(() => [] as Row[])
     : [];
-  const customs = typeRows.map((r) => ({ uuid: hex(String(r.id)), name: String(r.name), emoji: String(r.emoji), color: String(r.color), position: Number(r.position) }));
+  const customs = typeRows.map((r) => ({ uuid: hex(String(r.id)), name: String(r.name), nameTh: r.name_th ? String(r.name_th) : null, nameEn: r.name_en ? String(r.name_en) : null, emoji: String(r.emoji), color: String(r.color), position: Number(r.position) }));
 
   // People in the same order as the app: owner, members by join date, then former members.
   const rank = (role: unknown) => (role === 'owner' ? 0 : 1);
