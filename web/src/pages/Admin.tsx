@@ -1,7 +1,10 @@
 import type { Session } from '@supabase/supabase-js';
 import { APIProvider, Map, Marker, type MapMouseEvent } from '@vis.gl/react-google-maps';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LIMITS, placeName, validatePlace, type ExploreCategory, type PlaceError } from '../../../src/lib/explore.ts';
+import {
+  fromNominatim, LIMITS, NOMINATIM_DEFAULT_URL, NOMINATIM_MIN_INTERVAL_MS, nominatimSearchUrl, placeName, validatePlace,
+  type ExploreCategory, type NominatimResult, type OsmFill, type PlaceError,
+} from '../../../src/lib/explore.ts';
 import {
   adminErrorCode, can, deletePlace, grantRole, listAdminPlaces, listAdmins, listCategories, myRoles, revokeRole, ROLES,
   saveCategory, savePlace, setPublished, type AdminPlace, type AdminRow, type Role,
@@ -12,6 +15,26 @@ import { supabase } from '../lib/supabase';
 
 // Admin page (/admin). Nothing links here; the database decides what each admin may do, this page only follows it.
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+// Can be pointed at another Nominatim server without touching the code (the OSM operators may ask us to switch).
+const NOMINATIM_URL = (import.meta.env.VITE_NOMINATIM_URL as string | undefined) || NOMINATIM_DEFAULT_URL;
+let lastOsmRequest = 0;
+const osmCache = new globalThis.Map<string, OsmFill[]>();
+
+/** One search when the admin presses the button; at most one request per second; same query answered from memory. */
+async function searchOsm(query: string, lang: 'th' | 'en'): Promise<OsmFill[]> {
+  const key = `${lang}|${query.trim().toLowerCase()}`;
+  const cached = osmCache.get(key);
+  if (cached) return cached;
+  const wait = lastOsmRequest + NOMINATIM_MIN_INTERVAL_MS - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastOsmRequest = Date.now();
+  // The site sends no Referer by default; the OSM policy asks to identify the site, so send the origin here.
+  const res = await fetch(nominatimSearchUrl(NOMINATIM_URL, query, lang), { referrerPolicy: 'strict-origin', headers: { accept: 'application/json' } });
+  if (!res.ok) throw new Error(`nominatim ${res.status}`);
+  const results = ((await res.json()) as NominatimResult[]).map(fromNominatim);
+  osmCache.set(key, results);
+  return results;
+}
 
 const TEXT = {
   th: {
@@ -23,6 +46,7 @@ const TEXT = {
     phones: 'เบอร์โทร (คั่นด้วยจุลภาค สูงสุด 5 เบอร์)', address: 'ที่อยู่', hours: 'เวลาเปิด', url: 'ลิงก์ (https://…)', note: 'หมายเหตุ', verifiedAt: 'วันที่ตรวจสอบข้อมูลล่าสุด',
     verifyHint: 'ใส่วันที่เมื่อคุณตรวจข้อมูลกับแหล่งทางการแล้ว (เบอร์ฉุกเฉินต้องตรวจทุกครั้ง)', mapMissing: 'ยังไม่ได้ตั้ง Google Maps key กรอกพิกัดเองได้',
     err: { category: 'เลือกหมวด', name: 'ใส่ชื่ออย่างน้อยหนึ่งภาษา', location: 'ตำแหน่งไม่ถูกต้อง', phones: 'เบอร์โทรไม่ถูกต้อง (ตัวเลข + - เว้นวรรค 3–20 ตัว สูงสุด 5 เบอร์)', url: 'ลิงก์ต้องขึ้นต้นด้วย https://', length: 'ข้อความยาวเกินไป', verified: 'วันที่ไม่ถูกต้อง' } as Record<PlaceError, string>,
+    osmSearch: 'ค้นหาจาก OpenStreetMap', osmPlaceholder: 'ชื่อสถานที่ เช่น โรงพยาบาลสระบุรี', osmButton: 'ค้นหา', osmSearching: 'กำลังค้นหา…', osmNone: 'ไม่พบใน OpenStreetMap ลองคำอื่น หรือกรอกเอง', osmFailed: 'ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง', osmUse: 'ใช้ข้อมูลนี้', osmFilled: 'เติมข้อมูลจาก OpenStreetMap แล้ว ตรวจและแก้ไขได้ก่อนบันทึก', osmAttribution: 'ข้อมูล © ผู้ร่วมพัฒนา OpenStreetMap', osmDuplicate: 'สถานที่นี้จาก OpenStreetMap มีอยู่ในรายการแล้ว', osmNoPhone: 'ไม่มีเบอร์โทร', osmFromSource: 'มาจาก OpenStreetMap',
     catName: 'ชื่อ (ไทย / อังกฤษ)', icon: 'ไอคอน (ชื่อจาก lucide.dev เช่น hospital)', color: 'สี', order: 'ลำดับ', active: 'แสดงในแอป', newCategory: '+ เพิ่มหมวด',
     adminsIntro: 'เพิ่มแอดมินด้วยอีเมลของบัญชี Google ที่เคยเข้าสู่ระบบแอปหรือเว็บ WeGang แล้ว', email: 'อีเมล', add: 'เพิ่ม', remove: 'เอาออก',
     roles: { super: 'แอดมินใหญ่ (ทุกอย่าง)', places: 'สถานที่มีประโยชน์', news: 'ข่าวสาร', market: 'Market (เฟส 9)', members: 'สมาชิก (เฟส 9)' } as Record<Role, string>,
@@ -38,6 +62,7 @@ const TEXT = {
     phones: 'Phone numbers (comma separated, up to 5)', address: 'Address', hours: 'Opening hours', url: 'Link (https://…)', note: 'Note', verifiedAt: 'Details last checked on',
     verifyHint: 'Set the date once you have checked the details against an official source (always for emergency numbers).', mapMissing: 'No Google Maps key; type the coordinates instead.',
     err: { category: 'Choose a category', name: 'Enter a name in at least one language', location: 'The location is not valid', phones: 'A phone number is not valid (digits, + - spaces, 3–20 characters, up to 5)', url: 'The link must start with https://', length: 'A text is too long', verified: 'The date is not valid' } as Record<PlaceError, string>,
+    osmSearch: 'Search OpenStreetMap', osmPlaceholder: 'Place name, e.g. Saraburi Hospital', osmButton: 'Search', osmSearching: 'Searching…', osmNone: 'Not found in OpenStreetMap. Try other words, or fill it in yourself.', osmFailed: 'The search did not work. Try again.', osmUse: 'Use this', osmFilled: 'Filled in from OpenStreetMap. Check and edit before saving.', osmAttribution: 'Data © OpenStreetMap contributors', osmDuplicate: 'This OpenStreetMap place is already in the list.', osmNoPhone: 'no phone', osmFromSource: 'From OpenStreetMap',
     catName: 'Name (Thai / English)', icon: 'Icon (a name from lucide.dev, e.g. hospital)', color: 'Colour', order: 'Order', active: 'Shown in the app', newCategory: '+ Add a category',
     adminsIntro: 'Add an admin by the email of a Google account that has signed in to the WeGang app or website before.', email: 'Email', add: 'Add', remove: 'Remove',
     roles: { super: 'Super admin (everything)', places: 'Useful places', news: 'News', market: 'Market (phase 9)', members: 'Members (phase 9)' } as Record<Role, string>,
@@ -96,10 +121,10 @@ export function Admin({ session }: { session: Session | null | undefined }) {
 }
 
 // ─── places ────────────────────────────────────────────────────────────────────────────────────────
-type Draft = { id: string | null; categoryId: string; nameTh: string; nameEn: string; lat: number | null; lng: number | null; coord: string; phones: string; address: string; hours: string; url: string; note: string; verifiedAt: string };
-const emptyDraft = (categoryId: string): Draft => ({ id: null, categoryId, nameTh: '', nameEn: '', lat: null, lng: null, coord: '', phones: '', address: '', hours: '', url: '', note: '', verifiedAt: '' });
+type Draft = { id: string | null; osmId: string | null; categoryId: string; nameTh: string; nameEn: string; lat: number | null; lng: number | null; coord: string; phones: string; address: string; hours: string; url: string; note: string; verifiedAt: string };
+const emptyDraft = (categoryId: string): Draft => ({ id: null, osmId: null, categoryId, nameTh: '', nameEn: '', lat: null, lng: null, coord: '', phones: '', address: '', hours: '', url: '', note: '', verifiedAt: '' });
 const draftOf = (p: AdminPlace): Draft => ({
-  id: p.id, categoryId: p.category_id, nameTh: p.name_th ?? '', nameEn: p.name_en ?? '', lat: p.lat, lng: p.lng,
+  id: p.id, osmId: (p as AdminPlace & { osm_id?: string | null }).osm_id ?? null, categoryId: p.category_id, nameTh: p.name_th ?? '', nameEn: p.name_en ?? '', lat: p.lat, lng: p.lng,
   coord: p.lat !== null && p.lng !== null ? `${p.lat}, ${p.lng}` : '', phones: p.phones.join(', '), address: p.address, hours: p.hours,
   url: p.url ?? '', note: p.note, verifiedAt: p.verified_at ?? '',
 });
@@ -186,6 +211,45 @@ function PlaceForm({ L, draft: initial, categories, onCancel, onSaved, userId }:
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<Draft>) => setD((cur) => ({ ...cur, ...patch }));
+  const [osmQuery, setOsmQuery] = useState('');
+  const [osmResults, setOsmResults] = useState<OsmFill[] | null>(null);
+  const [osmBusy, setOsmBusy] = useState(false);
+  const [osmNote, setOsmNote] = useState('');
+  const [mapKey, setMapKey] = useState(0);
+  async function runOsm() {
+    if (osmQuery.trim().length < 2 || osmBusy) return;
+    setOsmBusy(true);
+    setOsmNote('');
+    try {
+      const results = await searchOsm(osmQuery, lang);
+      setOsmResults(results);
+      if (results.length === 0) setOsmNote(L.osmNone);
+    } catch {
+      setOsmResults(null);
+      setOsmNote(L.osmFailed);
+    } finally {
+      setOsmBusy(false);
+    }
+  }
+  // Fills the form; every field stays editable. Empty OSM fields do not wipe what the admin already typed.
+  function applyOsm(f: OsmFill) {
+    setD((cur) => ({
+      ...cur,
+      osmId: f.osmId,
+      nameTh: f.nameTh || cur.nameTh,
+      nameEn: f.nameEn || cur.nameEn,
+      lat: f.lat ?? cur.lat,
+      lng: f.lng ?? cur.lng,
+      coord: f.lat !== null && f.lng !== null ? `${f.lat}, ${f.lng}` : cur.coord,
+      phones: f.phones.length ? f.phones.join(', ') : cur.phones,
+      address: f.address || cur.address,
+      hours: f.hours || cur.hours,
+      url: f.url || cur.url,
+    }));
+    setOsmResults(null);
+    setOsmNote(L.osmFilled);
+    setMapKey((k) => k + 1); // re-centre the map on the new pin
+  }
   function setCoordText(coord: string) {
     const c = parseCoord(coord);
     set({ coord, lat: c?.lat ?? null, lng: c?.lng ?? null });
@@ -201,16 +265,39 @@ function PlaceForm({ L, draft: initial, categories, onCancel, onSaved, userId }:
     setSaving(true);
     setError('');
     try {
-      await savePlace(supabase!, d.id, r.row, userId);
+      await savePlace(supabase!, d.id, { ...r.row, source: d.osmId ? 'osm' : 'admin', osm_id: d.osmId }, userId);
       onSaved();
-    } catch {
-      setError(L.error);
+    } catch (e) {
+      setError((e as { code?: string })?.code === '23505' ? L.osmDuplicate : L.error);
       setSaving(false);
     }
   }
   const center = d.lat !== null && d.lng !== null ? { lat: d.lat, lng: d.lng } : { lat: 13.75, lng: 100.5 };
   return (
     <section className="panel wide admin-form">
+      <div className="osm-search">
+        <strong>{L.osmSearch}</strong>
+        <div className="row-buttons">
+          <input value={osmQuery} onChange={(e) => setOsmQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runOsm()} placeholder={L.osmPlaceholder} />
+          <button type="button" onClick={runOsm} disabled={osmBusy || osmQuery.trim().length < 2}>{osmBusy ? L.osmSearching : L.osmButton}</button>
+        </div>
+        {osmResults && osmResults.length > 0 && (
+          <ul className="osm-results">
+            {osmResults.map((f, i) => (
+              <li key={f.osmId ?? i}>
+                <div>
+                  <strong>{f.nameTh || f.nameEn || f.address}</strong>
+                  <div className="muted small">{[f.nameTh && f.nameEn ? f.nameEn : '', f.address, f.phones.join(', ') || L.osmNoPhone].filter(Boolean).join(' · ')}</div>
+                </div>
+                <button type="button" onClick={() => applyOsm(f)}>{L.osmUse}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {osmNote && <p className="muted small">{osmNote}</p>}
+        <p className="muted small"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{L.osmAttribution}</a></p>
+      </div>
+      {d.osmId && <p className="muted small">{L.osmFromSource}: {d.osmId}</p>}
       <label>{L.category}
         <select value={d.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
           {categories.map((c) => <option key={c.id} value={c.id}>{lang === 'th' ? c.name_th : c.name_en}</option>)}
@@ -229,7 +316,7 @@ function PlaceForm({ L, draft: initial, categories, onCancel, onSaved, userId }:
       {API_KEY ? (
         <div className="admin-map">
           <APIProvider apiKey={API_KEY}>
-            <Map defaultCenter={center} defaultZoom={d.lat !== null ? 14 : 6} gestureHandling="greedy" onClick={pick}>
+            <Map key={mapKey} defaultCenter={center} defaultZoom={d.lat !== null ? 14 : 6} gestureHandling="greedy" onClick={pick}>
               {d.lat !== null && d.lng !== null && <Marker position={{ lat: d.lat, lng: d.lng }} />}
             </Map>
           </APIProvider>

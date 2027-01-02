@@ -58,4 +58,23 @@ test('the copy on the phone: unreadable means none; older than 6 hours is fetche
   const c = X.parseCache(JSON.stringify({ fetchedAt: 1000, categories: [], places: [] })); assert.equal(c.fetchedAt, 1000);
   assert.ok(!X.cacheIsStale(c, 1000 + 6 * 3600_000)); assert.ok(X.cacheIsStale(c, 1001 + 6 * 3600_000)); assert.ok(X.cacheIsStale(null, 0));
 });
+test('OpenStreetMap search: one request URL per press, Thai results, names, extra tags and details asked for', () => {
+  const u = new URL(X.nominatimSearchUrl('https://nominatim.openstreetmap.org/', '  รพ. สระบุรี ', 'th'));
+  assert.equal(u.origin + u.pathname, 'https://nominatim.openstreetmap.org/search');
+  assert.equal(u.searchParams.get('q'), 'รพ. สระบุรี'); assert.equal(u.searchParams.get('countrycodes'), 'th'); assert.equal(u.searchParams.get('format'), 'jsonv2');
+  assert.equal(u.searchParams.get('namedetails'), '1'); assert.equal(u.searchParams.get('extratags'), '1'); assert.equal(u.searchParams.get('limit'), '5');
+  assert.ok(X.NOMINATIM_MIN_INTERVAL_MS >= 1000, 'at most one request per second');
+});
+test('OpenStreetMap result fills the form: Thai and English names, location, valid phones only, https site, hours, id', () => {
+  const f = X.fromNominatim({ osm_type: 'way', osm_id: 123, lat: '14.5281234567', lon: '100.9101', name: 'โรงพยาบาลสระบุรี', display_name: 'โรงพยาบาลสระบุรี, ถนนเทศบาล 4, สระบุรี',
+    namedetails: { name: 'โรงพยาบาลสระบุรี', 'name:en': 'Saraburi Hospital' }, extratags: { phone: '+66 36 316 555; 036-316-555', 'contact:phone': 'call us', website: 'https://www.sbh.go.th', opening_hours: '24/7' } });
+  assert.deepEqual(f, { osmId: 'way/123', nameTh: 'โรงพยาบาลสระบุรี', nameEn: 'Saraburi Hospital', lat: 14.528123, lng: 100.9101, phones: ['+66 36 316 555', '036-316-555'],
+    address: 'โรงพยาบาลสระบุรี, ถนนเทศบาล 4, สระบุรี', hours: '24/7', url: 'https://www.sbh.go.th' });
+});
+test('OpenStreetMap result with little data: English-only name, no phone, http site dropped, bad coordinates dropped', () => {
+  const f = X.fromNominatim({ osm_type: 'node', osm_id: 9, lat: 'x', lon: '100', name: 'PTT Station', extratags: { website: 'http://insecure.example' } });
+  assert.equal(f.nameEn, 'PTT Station'); assert.equal(f.nameTh, ''); assert.equal(f.lat, null); assert.equal(f.lng, null); assert.deepEqual(f.phones, []); assert.equal(f.url, ''); assert.equal(f.osmId, 'node/9');
+  assert.equal(X.fromNominatim({ osm_type: 'bogus', osm_id: 1 }).osmId, null);
+  assert.equal(X.fromNominatim({ name: 'x'.repeat(200) }).nameEn.length, 120);
+});
 console.log(`\n${passed} passed`);

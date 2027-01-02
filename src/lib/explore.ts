@@ -160,3 +160,72 @@ export function parseCache(raw: string | null): ExploreCache | null {
   }
 }
 export const cacheIsStale = (c: ExploreCache | null, now: number) => !c || now - c.fetchedAt > CACHE_MAX_AGE_MS;
+
+// ─── OpenStreetMap search (admin page) ─────────────────────────────────────────────────────────────
+// Nominatim usage policy: at most 1 request per second, only when the admin presses Search (no search-as-you-type),
+// identify the site (Referer), show attribution. https://operations.osmfoundation.org/policies/nominatim/
+export const NOMINATIM_DEFAULT_URL = 'https://nominatim.openstreetmap.org';
+export const NOMINATIM_MIN_INTERVAL_MS = 1100;
+
+export function nominatimSearchUrl(base: string, query: string, lang: 'th' | 'en'): string {
+  const params = new URLSearchParams({
+    format: 'jsonv2', q: query.trim(), countrycodes: 'th', addressdetails: '0', extratags: '1', namedetails: '1', limit: '5', 'accept-language': lang,
+  });
+  return `${base.replace(/\/+$/, '')}/search?${params}`;
+}
+
+export type NominatimResult = {
+  osm_type?: string;
+  osm_id?: number;
+  lat?: string;
+  lon?: string;
+  name?: string;
+  display_name?: string;
+  namedetails?: Record<string, string> | null;
+  extratags?: Record<string, string> | null;
+};
+
+export type OsmFill = {
+  osmId: string | null;
+  nameTh: string;
+  nameEn: string;
+  lat: number | null;
+  lng: number | null;
+  phones: string[];
+  address: string;
+  hours: string;
+  url: string;
+};
+
+const hasThai = (s: string) => /[\u0E00-\u0E7F]/.test(s);
+
+/** Turns one search result into form values. The admin checks and edits them before saving. */
+export function fromNominatim(r: NominatimResult): OsmFill {
+  const names = r.namedetails ?? {};
+  const tags = r.extratags ?? {};
+  const plain = (names.name ?? r.name ?? '').trim();
+  const nameTh = (names['name:th'] ?? (hasThai(plain) ? plain : '')).trim();
+  const nameEn = (names['name:en'] ?? (!hasThai(plain) ? plain : '')).trim();
+  const lat = Number(r.lat);
+  const lng = Number(r.lon);
+  const located = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  const phones = [tags.phone, tags['contact:phone'], tags.mobile, tags['contact:mobile']]
+    .filter((v): v is string => typeof v === 'string')
+    .flatMap((v) => v.split(/[;,]/))
+    .map((v) => v.trim())
+    .filter((v, i, all) => isValidPhone(v) && all.indexOf(v) === i)
+    .slice(0, LIMITS.phones);
+  const site = (tags.website ?? tags['contact:website'] ?? '').trim();
+  const typeLetter = r.osm_type === 'node' || r.osm_type === 'way' || r.osm_type === 'relation' ? r.osm_type : null;
+  return {
+    osmId: typeLetter && Number.isInteger(r.osm_id) ? `${typeLetter}/${r.osm_id}` : null,
+    nameTh: nameTh.slice(0, LIMITS.name),
+    nameEn: nameEn.slice(0, LIMITS.name),
+    lat: located ? Number(lat.toFixed(6)) : null,
+    lng: located ? Number(lng.toFixed(6)) : null,
+    phones,
+    address: (r.display_name ?? '').trim().slice(0, LIMITS.address),
+    hours: (tags.opening_hours ?? '').trim().slice(0, LIMITS.hours),
+    url: /^https:\/\/\S+$/.test(site) && site.length <= LIMITS.url ? site : '',
+  };
+}
