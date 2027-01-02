@@ -2,7 +2,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { distanceOfSessions, groupBySession } from '@/lib/geo';
 import { deleteMediaFile, deleteTripMediaFolder } from '@/lib/media-files';
 import { MAX_PLAN_STOPS, nextPosition, repack, swapPositions, validateStop } from '@/lib/plan';
-import type { Media, MediaKind, PlanKind, PlanStop, Poi, TrackPoint, Trip, TripMember, TripSummary } from './types';
+import { MAX_CUSTOM_TYPES, nextTypePosition, parseHidden, validateType, type BuiltinKey } from '@/lib/poi-types';
+import type { Media, MediaKind, PlanKind, PlanStop, Poi, PoiType, TrackPoint, Trip, TripMember, TripSummary } from './types';
 
 // ─── key/value settings ────────────────────────────────────────────────────
 export async function getKv(db: SQLiteDatabase, key: string): Promise<string | null> {
@@ -109,35 +110,36 @@ export async function getPoi(db: SQLiteDatabase, id: number): Promise<Poi | null
 
 export async function createPoi(
   db: SQLiteDatabase,
-  poi: { tripId: number; title: string; note: string; lat: number; lng: number }
+  poi: { tripId: number; title: string; note: string; lat: number; lng: number; type?: string | null }
 ): Promise<number> {
   const res = await db.runAsync(
-    `INSERT INTO pois (uuid, trip_id, title, note, lat, lng, created_at) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO pois (uuid, trip_id, title, note, lat, lng, created_at, type) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?, ?)`,
     poi.tripId,
     poi.title,
     poi.note,
     poi.lat,
     poi.lng,
-    Date.now()
+    Date.now(),
+    poi.type ?? null
   );
   return res.lastInsertRowId;
 }
-
+/** `type` undefined keeps the place's type; null makes it general. */
 export async function updatePoi(
   db: SQLiteDatabase,
   id: number,
-  poi: { title: string; note: string; lat: number; lng: number }
+  poi: { title: string; note: string; lat: number; lng: number; type?: string | null }
 ) {
   await db.runAsync(
-    'UPDATE pois SET title = ?, note = ?, lat = ?, lng = ?, dirty = 1 WHERE id = ?',
+    `UPDATE pois SET title = ?, note = ?, lat = ?, lng = ?, ${poi.type === undefined ? '' : 'type = ?, '}dirty = 1 WHERE id = ?`,
     poi.title,
     poi.note,
     poi.lat,
     poi.lng,
+    ...(poi.type === undefined ? [] : [poi.type]),
     id
   );
 }
-
 export async function deletePoi(db: SQLiteDatabase, id: number) {
   await db.withTransactionAsync(async () => {
     await db.runAsync("INSERT INTO pending_deletes (kind, uuid) SELECT 'poi', uuid FROM pois WHERE id = ? AND on_server = 1", id);
@@ -295,4 +297,69 @@ export async function movePlanStop(db: SQLiteDatabase, id: number, dir: -1 | 1) 
 /** Ticks a stop as reached (or unticks it). Anyone in the trip can; the change is sent at the next sync. */
 export async function setPlanStopDone(db: SQLiteDatabase, id: number, done: boolean) {
   await db.runAsync('UPDATE plan_stops SET done_at = ?, done_by = NULL, done_dirty = 1 WHERE id = ?', done ? Date.now() : null, id);
+}
+
+// ─── place types ───────────────────────────────────────────────────────────
+export type PoiTypeInput = { name: string; emoji: string; color: string };
+export type PoiTypeErrorReason = 'name' | 'emoji' | 'color' | 'too_many' | 'not_found';
+
+export class PoiTypeError extends Error {
+  reason: PoiTypeErrorReason;
+  constructor(reason: PoiTypeErrorReason) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+/** Custom types of one person: `ownerId` null = mine, otherwise a trip owner's (received from the server). */
+export async function listPoiTypes(db: SQLiteDatabase, ownerId: string | null): Promise<PoiType[]> {
+  return db.getAllAsync<PoiType>('SELECT * FROM poi_types WHERE owner_id IS ? ORDER BY position, id', ownerId);
+}
+
+export async function createPoiType(db: SQLiteDatabase, input: PoiTypeInput): Promise<number> {
+  const problem = validateType(input);
+  if (problem) throw new PoiTypeError(problem);
+  let id = 0;
+  await db.withTransactionAsync(async () => {
+    const mine = await listPoiTypes(db, null);
+    if (mine.length >= MAX_CUSTOM_TYPES) throw new PoiTypeError('too_many');
+    const res = await db.runAsync(
+      'INSERT INTO poi_types (uuid, owner_id, name, emoji, color, position, created_at) VALUES (lower(hex(randomblob(16))), NULL, ?, ?, ?, ?, ?)',
+      input.name.trim(), input.emoji.trim(), input.color, nextTypePosition(mine), Date.now()
+    );
+    id = res.lastInsertRowId;
+  });
+  return id;
+}
+
+export async function updatePoiType(db: SQLiteDatabase, id: number, input: PoiTypeInput) {
+  const problem = validateType(input);
+  if (problem) throw new PoiTypeError(problem);
+  const res = await db.runAsync(
+    'UPDATE poi_types SET name = ?, emoji = ?, color = ?, dirty = 1 WHERE id = ? AND owner_id IS NULL',
+    input.name.trim(), input.emoji.trim(), input.color, id
+  );
+  if (res.changes === 0) throw new PoiTypeError('not_found');
+}
+
+/**
+ * Deletes one of my types. My places of that type become general; other people's places of that
+ * type simply show as general once they receive the change (an unknown type means general).
+ */
+export async function deletePoiType(db: SQLiteDatabase, id: number) {
+  await db.withTransactionAsync(async () => {
+    const type = await db.getFirstAsync<PoiType>('SELECT * FROM poi_types WHERE id = ? AND owner_id IS NULL', id);
+    if (!type) throw new PoiTypeError('not_found');
+    if (type.on_server) await db.runAsync("INSERT INTO pending_deletes (kind, uuid) VALUES ('poitype', ?)", type.uuid);
+    await db.runAsync('UPDATE pois SET type = NULL, dirty = 1 WHERE type = ? AND author_id IS NULL', type.uuid);
+    await db.runAsync('DELETE FROM poi_types WHERE id = ?', id);
+  });
+}
+
+const KV_HIDDEN_TYPES = 'poi.hiddenBuiltins';
+export async function getHiddenBuiltins(db: SQLiteDatabase): Promise<BuiltinKey[]> {
+  return parseHidden(await getKv(db, KV_HIDDEN_TYPES));
+}
+export async function setHiddenBuiltins(db: SQLiteDatabase, hidden: BuiltinKey[]) {
+  await setKv(db, KV_HIDDEN_TYPES, hidden.length === 0 ? null : JSON.stringify(hidden));
 }

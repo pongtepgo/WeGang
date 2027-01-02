@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { freshness } from '../../../src/live/logic.ts';
 import { PLAN_KIND_STYLE } from '../../../src/lib/plan.ts';
 import { useI18n } from '../lib/i18n';
+import { typeLabel } from '../lib/typeLabel';
 import { initialOf } from '../lib/people';
 import type { MediaItem, PlanItem, Person, Place, TripData } from '../lib/types';
 
@@ -61,7 +62,7 @@ function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMed
         <FocusOn focus={focus} />
         {data.places.map((p) => (
           <AdvancedMarker key={p.id} position={{ lat: p.lat, lng: p.lng }} title={p.title} onClick={() => onSelectPlace(p)}>
-            <Pin background={colorOf(p.by)} borderColor="#ffffff" glyphColor="#ffffff" />
+            <Pin background={p.type.color} borderColor={data.people.length > 1 ? colorOf(p.by) : '#ffffff'} glyph={p.type.emoji} glyphColor="#ffffff" />
           </AdvancedMarker>
         ))}
         {data.media.map((m) =>
@@ -105,7 +106,8 @@ function MapInner({ data, people, focus, selectedPlace, onSelectPlace, onOpenMed
         {selectedPlace && (
           <InfoWindow position={{ lat: selectedPlace.lat, lng: selectedPlace.lng }} onCloseClick={() => onSelectPlace(null)} pixelOffset={[0, -36]}>
             <div className="info">
-              <strong>{selectedPlace.title}</strong>
+              <strong>{selectedPlace.type.emoji} {selectedPlace.title}</strong>
+              <small>{typeLabel(selectedPlace.type, t)}</small>
               {selectedPlace.note && <p>{selectedPlace.note}</p>}
               <small>{t('trip.by', { name: nameOf(selectedPlace.by) })}</small>
             </div>

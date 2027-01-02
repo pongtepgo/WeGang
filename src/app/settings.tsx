@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -29,6 +30,7 @@ function Option({ label, desc, selected, onPress }: { label: string; desc?: stri
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const { t, lang, preference, setPreference } = useI18n();
   const auth = useAuth();
   const sync = useSync();
@@ -199,6 +201,11 @@ export default function SettingsScreen() {
             <Button label={t('account.deleteAccount')} variant="danger" onPress={confirmDelete} loading={deleting} />
           </>
         )}
+      </Card>
+
+      <Text style={styles.section}>{t('settings.types')}</Text>
+      <Card>
+        <Button label={t('poi.typeManage')} variant="secondary" onPress={() => router.push('/poi-types')} />
       </Card>
 
       <Text style={styles.section}>{t('settings.language')}</Text>

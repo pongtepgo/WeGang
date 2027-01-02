@@ -9,8 +9,8 @@ import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useAuth } from '@/auth/AuthProvider';
 import { ActionSheet, type SheetAction } from '@/components/ActionSheet';
 import { Button, Stat } from '@/components/ui';
-import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, listPlanStops, listPois } from '@/db/repo';
-import type { Media, MediaKind, PlanStop, Poi, TrackPoint, Trip, TripMember } from '@/db/types';
+import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, listPlanStops, listPoiTypes, listPois } from '@/db/repo';
+import type { Media, MediaKind, PlanStop, Poi, PoiType, TrackPoint, Trip, TripMember } from '@/db/types';
 import { useI18n } from '@/i18n';
 import { addMediaToTrip } from '@/lib/add-media';
 import { requestBackgroundWithDisclosure } from '@/lib/disclosure';
@@ -29,6 +29,8 @@ import type { ActiveRecording } from '@/location/store';
 import { getRecordingState, startRecording, stopRecording } from '@/location/tracking';
 import { useSync } from '@/sync/SyncProvider';
 import { planProgress } from '@/lib/plan';
+import { resolvePoiType } from '@/lib/poi-types';
+import { typeLabel } from '@/lib/poi-types-ui';
 import { colors, radius } from '@/theme';
 
 type TimelineItem = {
@@ -58,6 +60,7 @@ export default function TripScreen() {
   const [media, setMedia] = useState<Media[]>([]);
   const [members, setMembers] = useState<TripMember[]>([]);
   const [plan, setPlan] = useState<PlanStop[]>([]);
+  const [customTypes, setCustomTypes] = useState<PoiType[]>([]);
   const [live, setLive] = useState<LiveState | null>(null);
   const [liveBackground, setLiveBackground] = useState(true);
   const [optedOut, setOptedOut] = useState(false);
@@ -81,6 +84,7 @@ export default function TripScreen() {
       listPlanStops(db, tripId),
     ]);
     setPlan(planStops);
+    setCustomTypes(await listPoiTypes(db, tr?.owner_id ?? null));
     setTrip(tr);
     setPoints(pts);
     setPois(ps);
@@ -285,7 +289,7 @@ export default function TripScreen() {
         key: `poi-${p.id}`,
         kind: 'poi',
         ts: p.created_at,
-        title: p.title,
+        title: `${resolvePoiType(p.type, customTypes).emoji} ${p.title}`,
         subtitle: p.author_id !== null ? t('group.addedBy', { name: authorName(p.author_id) }) : p.note,
         open: () => router.push({ pathname: '/trip/[id]/poi', params: { id: String(tripId), poiId: String(p.id) } }),
       });
@@ -309,7 +313,7 @@ export default function TripScreen() {
     }
     return items.sort((a, b) => a.ts - b.ts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pois, media, router, tripId, t, views]);
+  }, [pois, media, router, tripId, t, views, customTypes]);
 
   function openSystemSettings() {
     Linking.openSettings().catch(() => {});
@@ -485,18 +489,29 @@ export default function TripScreen() {
             strokeWidth={5}
           />
         ))}
-        {pois.map((p) => (
-          <Marker
-            key={`poi-${p.id}`}
-            coordinate={{ latitude: p.lat, longitude: p.lng }}
-            title={p.title}
-            description={p.author_id !== null ? t('group.addedBy', { name: authorName(p.author_id) }) : p.note || undefined}
-            pinColor={isGroup ? viewFor(views, p.author_id, '').color : 'red'}
-            onCalloutPress={() =>
-              router.push({ pathname: '/trip/[id]/poi', params: { id: String(tripId), poiId: String(p.id) } })
-            }
-          />
-        ))}
+        {pois.map((p) => {
+          const type = resolvePoiType(p.type, customTypes);
+          return (
+            <Marker
+              key={`poi-${p.id}-${type.emoji}-${type.color}`}
+              coordinate={{ latitude: p.lat, longitude: p.lng }}
+              title={p.title}
+              description={
+                [typeLabel(type, t), p.author_id !== null ? t('group.addedBy', { name: authorName(p.author_id) }) : p.note]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              }
+              anchor={{ x: 0.5, y: 0.5 }}
+              onCalloutPress={() =>
+                router.push({ pathname: '/trip/[id]/poi', params: { id: String(tripId), poiId: String(p.id) } })
+              }
+            >
+              <View style={[styles.poiPin, { backgroundColor: type.color, borderColor: isGroup ? viewFor(views, p.author_id, '').color : '#fff' }]}>
+                <Text style={styles.poiPinEmoji}>{type.emoji}</Text>
+              </View>
+            </Marker>
+          );
+        })}
         {media.map((m) =>
           m.lat !== null && m.lng !== null ? (
             <Marker
@@ -697,6 +712,8 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   chipText: { fontSize: 12, fontWeight: '700', color: colors.ink },
   chipLive: { fontSize: 10 },
+  poiPin: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
+  poiPinEmoji: { fontSize: 16 },
   planEntry: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: colors.surface, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
   planEntryTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   planEntryText: { fontSize: 12, color: colors.primary, fontWeight: '700' },

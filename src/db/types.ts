@@ -57,6 +57,8 @@ export type Poi = SyncFields & Authored & {
   lat: number;
   lng: number;
   created_at: number;
+  /** Built-in key or custom type id; null = general. */
+  type: string | null;
 };
 
 export type MediaKind = 'photo' | 'video';
@@ -108,5 +110,19 @@ export type PlanStop = SyncFields & {
   done_by: string | null;
   /** 1 = the tick changed here and still has to be sent. */
   done_dirty: number;
+  created_at: number;
+};
+
+/** A custom place type. owner_id null = mine; otherwise the trip owner's (read-only here). */
+export type PoiType = {
+  id: number;
+  uuid: string;
+  owner_id: string | null;
+  name: string;
+  emoji: string;
+  color: string;
+  position: number;
+  dirty: number;
+  on_server: number;
   created_at: number;
 };

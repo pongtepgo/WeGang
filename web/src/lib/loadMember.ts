@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { groupSessions, simplifySession, type SharedPoint } from '../../../supabase/functions/_shared/route.ts';
 import { isPlanKind, sortStops, type PlanKindName } from '../../../src/lib/plan.ts';
+import { resolvePoiType } from '../../../src/lib/poi-types.ts';
 import { colorAt, hex } from './people';
 import type { LivePosition, Person, TripData } from './types';
 
@@ -54,7 +55,10 @@ export async function loadMemberTrip(
   if (!trip) throw new NoAccessError();
   const [members, pois, media, points, live, planRows] = await Promise.all([
     fetchAll((f, t) => client.from('trip_members').select('user_id,role,joined_at').eq('trip_id', tripId).range(f, t)),
-    fetchAll((f, t) => client.from('pois').select('id,user_id,title,note,lat,lng,created_at').eq('trip_id', tripId).order('created_at').order('id').range(f, t)),
+    // The "type" column comes with the place-types migration; an older database still works without it.
+    fetchAll((f, t) => client.from('pois').select('id,user_id,title,note,lat,lng,created_at,type').eq('trip_id', tripId).order('created_at').order('id').range(f, t)).catch(() =>
+      fetchAll((f, t) => client.from('pois').select('id,user_id,title,note,lat,lng,created_at').eq('trip_id', tripId).order('created_at').order('id').range(f, t))
+    ),
     fetchAll((f, t) =>
       client.from('media').select('id,user_id,kind,caption,lat,lng,taken_at,duration_ms,storage_path').eq('trip_id', tripId).not('storage_path', 'is', null).order('taken_at').order('id').range(f, t)
     ),
@@ -64,6 +68,13 @@ export async function loadMemberTrip(
     loadLive(client, tripId).catch(() => [] as LivePosition[]),
     fetchAll((f, t) => client.from('plan_stops').select('id,kind,title,note,lat,lng,position,planned_at,done_at,done_by').eq('trip_id', tripId).order('position').order('id').range(f, t)).catch(() => [] as Row[]), // the plan table may not exist yet on an older database
   ]);
+
+  // The owner's custom place types (people in the trip may read them).
+  const ownerId = members.find((m) => m.role === 'owner')?.user_id;
+  const typeRows = ownerId
+    ? await fetchAll((f, t) => client.from('poi_types').select('id,name,emoji,color,position').eq('user_id', String(ownerId)).order('position').order('id').range(f, t)).catch(() => [] as Row[])
+    : [];
+  const customs = typeRows.map((r) => ({ uuid: hex(String(r.id)), name: String(r.name), emoji: String(r.emoji), color: String(r.color), position: Number(r.position) }));
 
   // People in the same order as the app: owner, members by join date, then former members.
   const rank = (role: unknown) => (role === 'owner' ? 0 : 1);
@@ -125,6 +136,7 @@ export async function loadMemberTrip(
       lng: Number(p.lng),
       at: Date.parse(String(p.created_at)),
       by: hex(String(p.user_id)),
+      type: resolvePoiType(p.type ? String(p.type) : null, customs),
     })),
     media: media
       .filter((m) => urls.has(String(m.storage_path)))

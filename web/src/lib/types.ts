@@ -7,7 +7,7 @@ export type Person = {
   member: boolean;
   me: boolean;
 };
-export type Place = { id: string; title: string; note: string; lat: number; lng: number; at: number; by: string };
+export type Place = { id: string; title: string; note: string; lat: number; lng: number; at: number; by: string; type: ResolvedType };
 export type MediaItem = {
   id: string;
   kind: 'photo' | 'video';
@@ -20,6 +20,7 @@ export type MediaItem = {
   by: string;
 };
 import type { PlanKindName } from '../../../src/lib/plan.ts';
+import type { ResolvedType } from '../../../src/lib/poi-types.ts';
 
 export type PlanItem = {
   id: string;

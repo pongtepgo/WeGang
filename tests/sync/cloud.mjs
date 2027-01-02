@@ -5,13 +5,14 @@ let tick = 0; const nowIso = () => new Date(Date.UTC(2026, 11, 28, 12, 0, 0) + (
 
 export class Cloud {
   constructor() {
-    this.trips = new Map(); this.pois = new Map(); this.media = new Map(); this.points = new Map(); this.plan_stops = new Map();
+    this.trips = new Map(); this.pois = new Map(); this.media = new Map(); this.points = new Map(); this.plan_stops = new Map(); this.poi_types = new Map();
     this.members = []; this.invites = []; this.profiles = new Map(); this.objects = new Map();
     this.maxRows = 1000; this.log = []; this.failNext = null; this.rejected = [];
   }
   addUser(id, name) { this.profiles.set(norm(id), { id: dashed(id), display_name: name, avatar_url: null }); }
   isMember(user, tripId) { return this.members.some((m) => norm(m.trip_id) === norm(tripId) && norm(m.user_id) === norm(user)); }
   isOwner(user, tripId) { return this.members.some((m) => norm(m.trip_id) === norm(tripId) && norm(m.user_id) === norm(user) && m.role === 'owner'); }
+  sharesTripWithOwner(me, owner) { return this.members.some((o) => norm(o.user_id) === norm(owner) && o.role === 'owner' && this.isMember(me, o.trip_id)); }
   tableRows(name) { return [...(name === 'trip_members' ? this.members : name === 'profiles' ? [...this.profiles.values()] : name === 'trip_invites' ? this.invites : this[name === 'track_points' ? 'points' : name].values())]; }
 
   client(user) {
@@ -21,6 +22,7 @@ export class Cloud {
       if (table === 'trip_members') return c.isMember(me, row.trip_id);
       if (table === 'profiles') return true;
       if (table === 'trip_invites') return c.isOwner(me, row.trip_id);
+      if (table === 'poi_types') return norm(row.user_id ?? me) === me || c.sharesTripWithOwner(me, row.user_id);
       return c.isMember(me, row.trip_id);
     };
     const fail = (what) => { if (c.failNext && c.failNext(what, me)) return { error: { message: 'Network request failed' } }; return null; };
@@ -39,6 +41,9 @@ export class Cloud {
               if (table === 'trips') {
                 if (existing && norm(existing.user_id) !== me) { c.rejected.push(['trips', k]); return { error: { message: 'new row violates row-level security policy for table "trips"' } }; }
                 staged.push([k, { ...r, user_id: existing?.user_id ?? dashed(me), updated_at: nowIso() }, !existing]);
+              } else if (table === 'poi_types') {
+                if ((r.user_id && norm(r.user_id) !== me) || (existing && norm(existing.user_id) !== me)) { c.rejected.push([table, k]); return { error: { message: 'new row violates row-level security policy for table "poi_types"' } }; }
+                staged.push([k, { ...r, user_id: dashed(me), updated_at: nowIso(), created_at: existing?.created_at ?? r.created_at ?? nowIso() }, false]);
               } else {
                 const owner = r.user_id ?? me;
                 const allowed = table === 'plan_stops' ? c.isOwner(me, r.trip_id) : c.isMember(me, r.trip_id);

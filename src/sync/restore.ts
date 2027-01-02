@@ -6,10 +6,12 @@ import { STORAGE_BUCKET } from '@/lib/supabase';
 import { ensureSyncOwner } from './engine';
 import {
   applyPlanStops,
+  applyPoiTypes,
   authorOf,
   errorMessage,
   fetchAll,
   fetchPlan,
+  fetchPoiTypes,
   fetchMembers,
   insertMedia,
   insertPois,
@@ -53,6 +55,12 @@ export async function restoreFromCloud(
       client.from('trips').select('*').order('created_at', { ascending: true }).order('id').range(from, to)
     );
     const memberData = await fetchMembers(client, serverTrips.map((t) => t.id as string));
+
+    // My own place types, and the lists of owners of trips shared with me.
+    const types = await fetchPoiTypes(client);
+    await db.withTransactionAsync(async () => {
+      await applyPoiTypes(db, types, userId, true);
+    });
 
     const missing = await tripsMissingLocally(db, serverTrips);
     for (const trip of missing) {

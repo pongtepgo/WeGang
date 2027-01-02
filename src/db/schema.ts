@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 export const DB_NAME = 'wegang.db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 export const MIGRATION_V1_SQL = `
   CREATE TABLE IF NOT EXISTS kv (
@@ -168,6 +168,40 @@ export const MIGRATION_V4_SQL = `
   DROP TABLE pending_deletes_v3;
 `;
 
+/**
+ * v5: place types.
+ *  - pois.type: a built-in key ("cafe") or the id of a custom type (32 hex characters); NULL = general
+ *  - poi_types: custom types. owner_id NULL = mine (I write them, they are backed up); otherwise the
+ *    trip owner's types, received read-only so places of that trip can show and use them
+ *  - pending_deletes.kind 'poitype': a custom type deleted here that still exists on the server
+ */
+export const MIGRATION_V5_SQL = `
+  ALTER TABLE pois ADD COLUMN type TEXT;
+  CREATE TABLE IF NOT EXISTS poi_types (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid TEXT NOT NULL,
+    owner_id TEXT,
+    name TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    color TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    dirty INTEGER NOT NULL DEFAULT 1,
+    on_server INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_poi_types_uuid ON poi_types(uuid);
+  CREATE INDEX IF NOT EXISTS idx_poi_types_owner ON poi_types(owner_id, position);
+  ALTER TABLE pending_deletes RENAME TO pending_deletes_v4;
+  CREATE TABLE pending_deletes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('trip', 'poi', 'media', 'leave', 'plan', 'poitype')),
+    uuid TEXT NOT NULL,
+    remote_path TEXT
+  );
+  INSERT INTO pending_deletes (id, kind, uuid, remote_path) SELECT id, kind, uuid, remote_path FROM pending_deletes_v4;
+  DROP TABLE pending_deletes_v4;
+`;
+
 /** Runs once per app start on the provider's connection. Creates/migrates tables. */
 export async function migrateDb(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
@@ -180,6 +214,7 @@ export async function migrateDb(db: SQLiteDatabase) {
     if (current < 2) await txn.execAsync(MIGRATION_V2_SQL);
     if (current < 3) await txn.execAsync(MIGRATION_V3_SQL);
     if (current < 4) await txn.execAsync(MIGRATION_V4_SQL);
+    if (current < 5) await txn.execAsync(MIGRATION_V5_SQL);
     await txn.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
   });
 }

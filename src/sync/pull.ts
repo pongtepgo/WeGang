@@ -4,11 +4,13 @@ import type { Trip } from '@/db/types';
 import { ensureSyncOwner } from './engine';
 import {
   applyPlanStops,
+  applyPoiTypes,
   authorOf,
   errorMessage,
   fetchAll,
   fetchMembers,
   fetchPlan,
+  fetchPoiTypes,
   insertMedia,
   insertPois,
   insertPoints,
@@ -32,6 +34,8 @@ export type PullSummary = {
   removed: number;
   /** Plan stops added or removed in shared trips. */
   plan: number;
+  /** Place types received from trip owners (added or removed). */
+  types: number;
   files: number;
   /** Shared trips I can no longer open on the server. */
   lostAccess: number;
@@ -52,7 +56,7 @@ export async function pullSharedTrips(
   userId: string,
   onStep?: (step: 'pull') => void
 ): Promise<PullSummary> {
-  const summary: PullSummary = { newTrips: 0, pois: 0, media: 0, points: 0, removed: 0, plan: 0, files: 0, lostAccess: 0, errors: [] };
+  const summary: PullSummary = { newTrips: 0, pois: 0, media: 0, points: 0, removed: 0, plan: 0, types: 0, files: 0, lostAccess: 0, errors: [] };
   await ensureSyncOwner(db, userId);
 
   try {
@@ -113,6 +117,18 @@ export async function pullSharedTrips(
         summary.errors.push(`${local.name}: plan: ${errorMessage(e)}`);
         if (isNetworkError(e)) throw e;
       }
+    }
+
+    // 4. Place types of the owners of the trips I am in (read-only here).
+    const shared = await db.getFirstAsync('SELECT 1 FROM trips WHERE owner_id IS NOT NULL AND access_lost = 0');
+    try {
+      const types = shared ? await fetchPoiTypes(client) : [];
+      await db.withTransactionAsync(async () => {
+        summary.types += await applyPoiTypes(db, types, userId, false);
+      });
+    } catch (e) {
+      summary.errors.push(`types: ${errorMessage(e)}`);
+      if (isNetworkError(e)) throw e;
     }
   } catch (e) {
     if (summary.errors.length === 0 || !isNetworkError(e)) summary.errors.push(errorMessage(e));

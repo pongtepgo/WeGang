@@ -22,7 +22,9 @@ psql_run < supabase/migrations/20261230000000_owner_reads_own_trips.sql
 psql_run < supabase/migrations/20261231000000_live_locations.sql
 psql_run < supabase/migrations/20270101000000_share_links.sql
 psql_run < supabase/migrations/20270102000000_trip_plan.sql
+psql_run < supabase/migrations/20270103000000_poi_types.sql
 node supabase/tests/rls.mjs
 node supabase/tests/live.mjs
 node supabase/tests/share.mjs
 node supabase/tests/plan.mjs
+node supabase/tests/poitypes.mjs

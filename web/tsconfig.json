@@ -24,6 +24,7 @@
     "../supabase/functions/_shared/route.ts",
     "vite.config.ts",
     "../src/live/logic.ts",
-    "../src/lib/plan.ts"
+    "../src/lib/plan.ts",
+    "../src/lib/poi-types.ts"
   ]
 }

@@ -3,6 +3,7 @@ import { ageParts } from '../../../src/live/logic.ts';
 import { directionsUrl, PLAN_KIND_STYLE, plannedDistance, planProgress } from '../../../src/lib/plan.ts';
 import { routeDistance } from '../lib/geo';
 import { useI18n } from '../lib/i18n';
+import { typeLabel } from '../lib/typeLabel';
 import { initialOf } from '../lib/people';
 import type { MediaItem, PlanItem, Person, Place, TripData } from '../lib/types';
 import { MediaViewer } from './MediaViewer';
@@ -182,11 +183,11 @@ export function TripView({ data, notice, top, now }: { data: TripData; notice?: 
                   const p = it.place;
                   return (
                     <button key={p.id} className="entry" onClick={() => { setSelectedPlace(p); focusOn(p.lat, p.lng); }}>
-                      <span className="entry-icon" style={{ background: person?.color }}>📍</span>
+                      <span className="entry-icon" style={{ background: p.type.color }}>{p.type.emoji}</span>
                       <span className="entry-text">
                         <strong>{p.title}</strong>
                         {p.note && <span className="muted clamp">{p.note}</span>}
-                        <small>{time} · {person?.name ?? t('trip.unknown')}</small>
+                        <small>{typeLabel(p.type, t)} · {time} · {person?.name ?? t('trip.unknown')}</small>
                       </span>
                     </button>
                   );

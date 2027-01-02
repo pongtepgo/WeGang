@@ -1,13 +1,16 @@
 import * as Location from 'expo-location';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from '@/components/ui';
-import { createPoi, deletePoi, getPoi, updatePoi } from '@/db/repo';
+import { createPoi, deletePoi, getHiddenBuiltins, getPoi, getTrip, listPoiTypes, updatePoi } from '@/db/repo';
+import type { PoiType } from '@/db/types';
 import { useSync } from '@/sync/SyncProvider';
 import { useI18n } from '@/i18n';
 import { formatCoord } from '@/lib/format';
+import { typeChoices, type BuiltinKey } from '@/lib/poi-types';
+import { typeLabel } from '@/lib/poi-types-ui';
 import { colors, radius } from '@/theme';
 
 type Coord = { lat: number; lng: number };
@@ -26,11 +29,28 @@ export default function PoiFormScreen() {
   const [coord, setCoord] = useState<Coord | null>(
     params.lat && params.lng ? { lat: Number(params.lat), lng: Number(params.lng) } : null
   );
+  const [type, setType] = useState<string | null>(null);
+  const [customs, setCustoms] = useState<PoiType[]>([]);
+  const [hidden, setHidden] = useState<BuiltinKey[]>([]);
+  const [isMyTrip, setIsMyTrip] = useState(true);
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
   // Set when the place was added by another member: it can be viewed but not changed.
   const [readOnlyBy, setReadOnlyBy] = useState<string | null>(null);
   const readOnly = readOnlyBy !== null;
+
+  // The types on offer: built-in ones plus the list of the trip owner (mine, or my friend's for their trip).
+  const loadTypes = useCallback(async () => {
+    const trip = await getTrip(db, tripId);
+    setIsMyTrip(trip?.owner_id == null);
+    setCustoms(await listPoiTypes(db, trip?.owner_id ?? null));
+    setHidden(await getHiddenBuiltins(db));
+  }, [db, tripId]);
+  useFocusEffect(
+    useCallback(() => {
+      loadTypes();
+    }, [loadTypes])
+  );
 
   async function useCurrentLocation(silent = false) {
     setLocating(true);
@@ -53,6 +73,7 @@ export default function PoiFormScreen() {
         setTitle(poi.title);
         setNote(poi.note);
         setCoord({ lat: poi.lat, lng: poi.lng });
+        setType(poi.type);
         if (poi.author_id !== null) {
           const member = await db.getFirstAsync<{ display_name: string }>(
             'SELECT display_name FROM trip_members_local WHERE trip_id = ? AND user_id = ?',
@@ -81,9 +102,9 @@ export default function PoiFormScreen() {
     setSaving(true);
     try {
       if (poiId !== null) {
-        await updatePoi(db, poiId, { title: trimmed, note: note.trim(), lat: coord.lat, lng: coord.lng });
+        await updatePoi(db, poiId, { title: trimmed, note: note.trim(), lat: coord.lat, lng: coord.lng, type });
       } else {
-        await createPoi(db, { tripId, title: trimmed, note: note.trim(), lat: coord.lat, lng: coord.lng });
+        await createPoi(db, { tripId, title: trimmed, note: note.trim(), lat: coord.lat, lng: coord.lng, type });
       }
       void syncNow();
       router.back();
@@ -113,6 +134,33 @@ export default function PoiFormScreen() {
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: t(poiId === null ? 'poi.titleNew' : readOnly ? 'poi.titleView' : 'poi.titleEdit') }} />
       {readOnly && <Text style={styles.readOnly}>{t('group.readOnly', { name: readOnlyBy })}</Text>}
+      <Text style={styles.label}>{t('poi.type')}</Text>
+      <View style={styles.chips}>
+        {typeChoices({ customs, hidden, selected: type })
+          .filter((c) => !readOnly || c.value === type)
+          .map((c) => {
+            const on = c.value === type;
+            return (
+              <Pressable
+                key={c.value ?? 'general'}
+                disabled={readOnly}
+                onPress={() => setType(c.value)}
+                style={[styles.chip, on && { backgroundColor: c.color, borderColor: c.color }]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+              >
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                  {c.emoji} {typeLabel(c, t)}
+                </Text>
+              </Pressable>
+            );
+          })}
+      </View>
+      {!readOnly && (
+        <Pressable onPress={() => router.push('/poi-types')} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.manage}>{isMyTrip ? t('poi.typeManage') : t('poi.typeOwner')}</Text>
+        </Pressable>
+      )}
       <Text style={styles.label}>{t('poi.name')}</Text>
       <TextInput
         style={styles.input}
@@ -171,5 +219,10 @@ const styles = StyleSheet.create({
   },
   coordText: { fontSize: 15, color: colors.ink, fontVariant: ['tabular-nums'] },
   save: { marginTop: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  chipText: { fontSize: 14, color: colors.ink, fontWeight: '600' },
+  chipTextOn: { color: '#fff' },
+  manage: { fontSize: 13, fontWeight: '700', color: colors.primary },
   readOnly: { fontSize: 13, color: colors.muted, backgroundColor: colors.background, padding: 10, borderRadius: radius.md },
 });

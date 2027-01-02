@@ -60,6 +60,7 @@ Deno.serve(async (req) => {
     trip: data.trip,
     people: data.people,
     pois: data.pois,
+    poi_types: data.poi_types ?? [],
     media: media
       .filter((m) => urls.has(m.path))
       .map(({ path, ...m }) => ({ ...m, url: urls.get(path) })),

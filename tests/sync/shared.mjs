@@ -5,11 +5,11 @@ import { files, File } from './stubs.mjs';
 import { Cloud } from './cloud.mjs';
 
 const R = (p) => import(new URL('../../src/' + p, import.meta.url).href);
-const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL } = await R('db/schema.ts');
+const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL } = await R('db/schema.ts');
 const repo = await R('db/repo.ts'); const engine = await R('sync/engine.ts'); const pull = await R('sync/pull.ts'); const restore = await R('sync/restore.ts'); const groups = await R('sync/groups.ts');
 
 class FakeDb {
-  constructor(upto = 4) { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); if (upto >= 2) this.db.exec(MIGRATION_V2_SQL); if (upto >= 3) this.db.exec(MIGRATION_V3_SQL); if (upto >= 4) this.db.exec(MIGRATION_V4_SQL); }
+  constructor(upto = 5) { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); if (upto >= 2) this.db.exec(MIGRATION_V2_SQL); if (upto >= 3) this.db.exec(MIGRATION_V3_SQL); if (upto >= 4) this.db.exec(MIGRATION_V4_SQL); this.db.exec(MIGRATION_V5_SQL); }
   args(p) { return p.length === 1 && Array.isArray(p[0]) ? p[0] : p; }
   async execAsync(sql) { this.db.exec(sql); }
   async runAsync(sql, ...p) { const r = this.db.prepare(sql).run(...this.args(p)); return { lastInsertRowId: Number(r.lastInsertRowid), changes: r.changes }; }
@@ -373,6 +373,102 @@ await test('plan: a plan holds at most 60 stops; bad input is refused', async ()
   assert.equal(await reason(() => repo.createPlanStop(d2, t2, stopIn('a', { kind: 'beach' }))), 'kind');
   assert.equal(await reason(() => repo.createPlanStop(d2, t2, stopIn('a', { lat: 120 }))), 'location');
   assert.equal(await reason(() => repo.createPlanStop(d2, 999, stopIn('a'))), 'not_found');
+});
+
+
+// ── place types ───────────────────────────────────────────────────────────────────────────────
+const sunset = { name: 'Sunset spot', emoji: '🌇', color: '#e8590c' };
+const typesOf = (db, owner) => db.getAllAsync('SELECT uuid, name, emoji, color, dirty, on_server FROM poi_types WHERE owner_id IS ? ORDER BY position, id', owner);
+const placeType = (db, title) => db.getFirstAsync('SELECT type FROM pois WHERE title = ?', title).then((r) => r?.type);
+async function withSunset() {
+  const x = await aliceAndBob();
+  const typeId = await repo.createPoiType(x.da, sunset); const uuid = (await repo.listPoiTypes(x.da, null))[0].uuid;
+  await repo.createPoi(x.da, { tripId: x.t, title: 'Hilltop', note: '', lat: 1, lng: 1, type: uuid });
+  await sync(x.da, x.cloud, A);
+  return { ...x, typeId, uuid };
+}
+await test('types: the owner makes a type and uses it; a friend sees the type and the place with its type', async () => {
+  const { cloud, db, uuid } = await withSunset();
+  const r = await sync(db, cloud, B); assert.deepEqual(r.p.errors, []); assert.deepEqual(r.s.errors, []);
+  const got = await typesOf(db, hex(A)); assert.deepEqual(got.map((t) => [t.uuid, t.name, t.emoji, t.color]), [[uuid, 'Sunset spot', '🌇', '#e8590c']]);
+  assert.equal(await placeType(db, 'Hilltop'), uuid);
+  assert.deepEqual(await typesOf(db, null), [], 'my own list stays empty');
+});
+await test('types: a friend can pick the owner type for their own place, and the owner sees it; the friend never uploads types', async () => {
+  const { cloud, da, db, uuid } = await withSunset(); await sync(db, cloud, B);
+  const bt = (await db.getFirstAsync('SELECT id FROM trips')).id;
+  await repo.createPoi(db, { tripId: bt, title: 'Bob spot', note: '', lat: 2, lng: 2, type: uuid });
+  cloud.log.length = 0; await sync(db, cloud, B);
+  assert.equal(cloud.log.filter((l) => l[0] === 'upsert' && l[1] === 'poi_types').length, 0);
+  await sync(da, cloud, A); assert.equal(await placeType(da, 'Bob spot'), uuid);
+  assert.equal((await repo.listPoiTypes(da, null))[0].uuid, uuid, "Alice resolves it with her own list");
+});
+await test('types: renaming or recolouring reaches friends, and the places keep pointing at it', async () => {
+  const { cloud, da, db, typeId, uuid } = await withSunset(); await sync(db, cloud, B);
+  await repo.updatePoiType(da, typeId, { name: 'Golden hour', emoji: '🌅', color: '#f08c00' }); await sync(da, cloud, A); await sync(db, cloud, B);
+  assert.deepEqual((await typesOf(db, hex(A))).map((t) => [t.uuid, t.name, t.emoji, t.color]), [[uuid, 'Golden hour', '🌅', '#f08c00']]);
+  assert.equal(await placeType(db, 'Hilltop'), uuid);
+});
+await test('types: deleting a type makes the owner places general and removes it for friends; their places then resolve to general', async () => {
+  const { cloud, da, db, typeId, uuid } = await withSunset(); await sync(db, cloud, B);
+  const bt = (await db.getFirstAsync('SELECT id FROM trips')).id; await repo.createPoi(db, { tripId: bt, title: 'Bob spot', note: '', lat: 2, lng: 2, type: uuid }); await sync(db, cloud, B); await sync(da, cloud, A);
+  await repo.deletePoiType(da, typeId);
+  assert.equal(await placeType(da, 'Hilltop'), null, 'my place is general now'); assert.equal((await da.getAllAsync("SELECT 1 FROM pending_deletes WHERE kind = 'poitype'")).length, 1);
+  await sync(da, cloud, A); assert.equal(cloud.poi_types.size, 0); assert.equal([...cloud.pois.values()].find((p) => p.title === 'Hilltop').type, null);
+  await sync(db, cloud, B);
+  assert.deepEqual(await typesOf(db, hex(A)), []); assert.equal(await placeType(db, 'Bob spot'), uuid, "Bob's place still names the id; it shows as general because nothing matches");
+  const { resolvePoiType } = await R('lib/poi-types.ts'); assert.equal(resolvePoiType(uuid, await repo.listPoiTypes(db, hex(A))).kind, 'general');
+});
+await test('types: someone outside the owner trips gets nothing; leaving or being removed drops the owner list', async () => {
+  const { cloud, da, db, tripUuid } = await withSunset(); await sync(db, cloud, B);
+  const carol = new FakeDb(); const rc = await sync(carol, cloud, C); assert.deepEqual(rc.p.errors, []); assert.deepEqual(await typesOf(carol, hex(A)), []);
+  await groups.removeMember(cloud.client(A), tripUuid, B); await sync(db, cloud, B);
+  assert.equal((await db.getFirstAsync('SELECT access_lost FROM trips')).access_lost, 1); assert.deepEqual(await typesOf(db, hex(A)), []);
+});
+await test('types: a type made and deleted before the first sync never reaches the server; a synced one is deleted there', async () => {
+  const { cloud, da } = await aliceAndBob();
+  const id = await repo.createPoiType(da, sunset); await repo.deletePoiType(da, id);
+  assert.equal((await da.getAllAsync('SELECT 1 FROM pending_deletes')).length, 0); await sync(da, cloud, A); assert.equal(cloud.poi_types.size, 0);
+  const id2 = await repo.createPoiType(da, sunset); await sync(da, cloud, A); assert.equal(cloud.poi_types.size, 1);
+  await repo.deletePoiType(da, id2); await sync(da, cloud, A); assert.equal(cloud.poi_types.size, 0); assert.equal((await da.getAllAsync('SELECT 1 FROM pending_deletes')).length, 0);
+});
+await test('types: reinstalling brings back my types and, for a member, the owner types', async () => {
+  const { cloud, da, db, uuid } = await withSunset(); await sync(db, cloud, B);
+  const a2 = new FakeDb(); files.clear(); const ra = await restore.restoreFromCloud(a2, cloud.client(A), A); assert.deepEqual(ra.errors, []);
+  const mine = await typesOf(a2, null); assert.deepEqual(mine.map((t) => [t.uuid, t.name, t.dirty, t.on_server]), [[uuid, 'Sunset spot', 0, 1]]);
+  cloud.log.length = 0; await sync(a2, cloud, A); assert.equal(cloud.log.filter((l) => l[0] === 'upsert' && l[1] === 'poi_types').length, 0, 'restored types are not uploaded again');
+  const b2 = new FakeDb(); const rb = await restore.restoreFromCloud(b2, cloud.client(B), B); assert.deepEqual(rb.errors, []);
+  assert.deepEqual((await typesOf(b2, hex(A))).map((t) => t.uuid), [uuid]); assert.deepEqual(await typesOf(b2, null), []);
+  assert.equal(await placeType(b2, 'Hilltop'), uuid);
+});
+await test('types: a type deleted here that is still waiting to be deleted on the server is not brought back by a restore', async () => {
+  const { cloud, da, typeId, uuid } = await withSunset(); await repo.deletePoiType(da, typeId);
+  const r = await restore.restoreFromCloud(da, cloud.client(A), A); assert.deepEqual(r.errors, []); assert.deepEqual(await typesOf(da, null), []);
+});
+await test('types: signing in with another account gives my types new ids and my places follow', async () => {
+  const { cloud, da, uuid } = await withSunset();
+  const r = await sync(da, cloud, C); assert.deepEqual(r.s.errors, []);
+  const mine = await typesOf(da, null); assert.equal(mine.length, 1); assert.notEqual(mine[0].uuid, uuid);
+  assert.equal(await placeType(da, 'Hilltop'), mine[0].uuid, 'the place follows its type');
+  const carol = [...cloud.poi_types.values()].filter((t) => norm(t.user_id) === norm(C)); assert.deepEqual(carol.map((t) => norm(t.id)), [mine[0].uuid]);
+  assert.equal(cloud.poi_types.size, 2, "Alice's own type is untouched");
+});
+await test('types: at most 30 of my own, names and colours are checked, hidden built-ins are remembered', async () => {
+  const d = new FakeDb(); const reason = async (fn) => { try { await fn(); return 'allowed'; } catch (e) { return e.reason; } };
+  for (let i = 0; i < 30; i++) await repo.createPoiType(d, { ...sunset, name: `t${i}` });
+  assert.equal(await reason(() => repo.createPoiType(d, sunset)), 'too_many');
+  const d2 = new FakeDb();
+  assert.equal(await reason(() => repo.createPoiType(d2, { ...sunset, name: ' ' })), 'name'); assert.equal(await reason(() => repo.createPoiType(d2, { ...sunset, color: 'red' })), 'color');
+  assert.equal(await reason(() => repo.createPoiType(d2, { ...sunset, emoji: '' })), 'emoji');
+  assert.equal(await reason(() => repo.updatePoiType(d2, 999, sunset)), 'not_found'); assert.equal(await reason(() => repo.deletePoiType(d2, 999)), 'not_found');
+  assert.deepEqual(await repo.getHiddenBuiltins(d2), []); await repo.setHiddenBuiltins(d2, ['food', 'fuel']); assert.deepEqual(await repo.getHiddenBuiltins(d2), ['food', 'fuel']);
+  await repo.setHiddenBuiltins(d2, []); assert.deepEqual(await repo.getHiddenBuiltins(d2), []);
+});
+await test('types: editing a place keeps its type unless a new one is chosen', async () => {
+  const d = new FakeDb(); const t = await repo.createTrip(d, 'T', ''); const p = await repo.createPoi(d, { tripId: t, title: 'A', note: '', lat: 1, lng: 1, type: 'cafe' });
+  await repo.updatePoi(d, p, { title: 'A2', note: '', lat: 1, lng: 1 }); assert.equal(await placeType(d, 'A2'), 'cafe');
+  await repo.updatePoi(d, p, { title: 'A2', note: '', lat: 1, lng: 1, type: 'viewpoint' }); assert.equal(await placeType(d, 'A2'), 'viewpoint');
+  await repo.updatePoi(d, p, { title: 'A2', note: '', lat: 1, lng: 1, type: null }); assert.equal(await placeType(d, 'A2'), null);
 });
 
 console.log(`\n${passed} passed`);

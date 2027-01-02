@@ -124,13 +124,13 @@ export async function insertPois(db: SQLiteDatabase, localTripId: number, rows: 
     const existing = await db.getFirstAsync<{ id: number; author_id: string | null }>('SELECT id, author_id FROM pois WHERE uuid = ?', uuid);
     if (!existing) {
       await db.runAsync(
-        'INSERT INTO pois (uuid, trip_id, title, note, lat, lng, created_at, dirty, on_server, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?)',
-        uuid, localTripId, p.title, p.note ?? '', p.lat, p.lng, ms(p.created_at), author
+        'INSERT INTO pois (uuid, trip_id, title, note, lat, lng, created_at, dirty, on_server, author_id, type) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)',
+        uuid, localTripId, p.title, p.note ?? '', p.lat, p.lng, ms(p.created_at), author, p.type ?? null
       );
       added++;
     } else if (existing.author_id !== null) {
       // Someone else's place: follow their edits. My own rows are never overwritten by a pull.
-      await db.runAsync('UPDATE pois SET title = ?, note = ?, lat = ?, lng = ? WHERE id = ?', p.title, p.note ?? '', p.lat, p.lng, existing.id);
+      await db.runAsync('UPDATE pois SET title = ?, note = ?, lat = ?, lng = ?, type = ? WHERE id = ?', p.title, p.note ?? '', p.lat, p.lng, p.type ?? null, existing.id);
     }
   }
   return added;
@@ -253,4 +253,58 @@ export async function applyPlanStops(db: SQLiteDatabase, localTripId: number, ro
 /** The complete plan of a server trip, in order. */
 export async function fetchPlan(client: SupabaseClient, serverTripId: string): Promise<Row[]> {
   return fetchAll((from, to) => client.from('plan_stops').select('*').eq('trip_id', serverTripId).order('position').order('id').range(from, to));
+}
+
+// ─── place types ───────────────────────────────────────────────────────────
+
+/** Every custom type I can see: mine, and the lists of owners of trips I am in (the server decides). */
+export async function fetchPoiTypes(client: SupabaseClient): Promise<Row[]> {
+  return fetchAll((from, to) => client.from('poi_types').select('*').order('user_id').order('position').order('id').range(from, to));
+}
+
+/**
+ * Stores received types (caller wraps in a transaction). `rows` must be the complete set.
+ *  - other people's types replace what is stored for them (new, renamed, and deleted ones)
+ *  - my own types are only brought back with `includeMine` (after a reinstall); a type I deleted here
+ *    that is still waiting to be deleted on the server is not brought back
+ * Returns how many types were added or removed.
+ */
+export async function applyPoiTypes(db: SQLiteDatabase, rows: Row[], me: string, includeMine: boolean): Promise<number> {
+  let changed = 0;
+  const mine = normalizeUuid(me);
+  const others = rows.filter((r) => normalizeUuid(r.user_id) !== mine);
+  const keep = new Set<string>();
+  for (const r of others) {
+    const uuid = normalizeUuid(r.id);
+    keep.add(uuid);
+    const owner = normalizeUuid(r.user_id);
+    const existing = await db.getFirstAsync<{ id: number }>('SELECT id FROM poi_types WHERE uuid = ? AND owner_id IS NOT NULL', uuid);
+    if (existing) {
+      await db.runAsync('UPDATE poi_types SET name = ?, emoji = ?, color = ?, position = ?, owner_id = ? WHERE id = ?', r.name, r.emoji, r.color, r.position, owner, existing.id);
+    } else {
+      await db.runAsync(
+        'INSERT INTO poi_types (uuid, owner_id, name, emoji, color, position, dirty, on_server, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?)',
+        uuid, owner, r.name, r.emoji, r.color, r.position, ms(r.created_at)
+      );
+      changed++;
+    }
+  }
+  for (const old of await db.getAllAsync<{ id: number; uuid: string }>('SELECT id, uuid FROM poi_types WHERE owner_id IS NOT NULL')) {
+    if (keep.has(old.uuid)) continue;
+    await db.runAsync('DELETE FROM poi_types WHERE id = ?', old.id);
+    changed++;
+  }
+  if (includeMine) {
+    const pending = new Set((await db.getAllAsync<{ uuid: string }>("SELECT uuid FROM pending_deletes WHERE kind = 'poitype'")).map((r) => r.uuid));
+    for (const r of rows.filter((x) => normalizeUuid(x.user_id) === mine)) {
+      const uuid = normalizeUuid(r.id);
+      if (pending.has(uuid) || (await db.getFirstAsync('SELECT 1 FROM poi_types WHERE uuid = ?', uuid))) continue;
+      await db.runAsync(
+        'INSERT INTO poi_types (uuid, owner_id, name, emoji, color, position, dirty, on_server, created_at) VALUES (?, NULL, ?, ?, ?, ?, 0, 1, ?)',
+        uuid, r.name, r.emoji, r.color, r.position, ms(r.created_at)
+      );
+      changed++;
+    }
+  }
+  return changed;
 }
