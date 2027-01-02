@@ -116,3 +116,22 @@ export async function uploadCover(c: SupabaseClient, articleId: string, blob: Bl
 export async function removeCover(c: SupabaseClient, path: string) {
   await c.storage.from(COVER_BUCKET).remove([path]);
 }
+
+// ─── OpenStreetMap import and bulk publishing ──────────────────────────────────────────────────────
+/** Saves rows as drafts; rows whose OSM id is already in the list are skipped by the database (no duplicates). */
+export async function importDrafts(c: SupabaseClient, rows: Record<string, unknown>[], userId: string): Promise<number> {
+  let saved = 0;
+  for (let i = 0; i < rows.length; i += 100) {
+    const batch = rows.slice(i, i + 100).map((r) => ({ ...r, published: false, source: 'osm', created_by: userId }));
+    const { data, error } = await c.from('explore_places').upsert(batch, { onConflict: 'osm_id', ignoreDuplicates: true }).select('id');
+    if (error) throw error;
+    saved += data?.length ?? 0;
+  }
+  return saved;
+}
+export async function setManyPublished(c: SupabaseClient, ids: string[], published: boolean) {
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = await c.from('explore_places').update({ published }).in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+  }
+}

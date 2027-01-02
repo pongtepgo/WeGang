@@ -6,6 +6,7 @@ import { Home } from './pages/Home';
 import { DeleteAccount } from './pages/DeleteAccount';
 import { Privacy, Terms } from './pages/Legal';
 import { MemberTrip } from './pages/MemberTrip';
+import { OpenData } from './pages/OpenData';
 import { SharedTrip } from './pages/SharedTrip';
 
 function Shell() {
@@ -23,6 +24,8 @@ function Shell() {
       <main>
         {path === '/admin' || path === '/admin/' ? (
           <Admin session={session} />
+        ) : path === '/open-data' ? (
+          <OpenData />
         ) : path === '/delete-account' ? (
           <DeleteAccount session={session} />
         ) : path === '/privacy' ? (
@@ -38,7 +41,7 @@ function Shell() {
         )}
       </main>
       <footer className="muted">
-        {t('footer.made')} · <Link to="/privacy">{t('footer.privacy')}</Link> · <Link to="/terms">{t('footer.terms')}</Link> · <Link to="/delete-account">{t('footer.delete')}</Link>
+        {t('footer.made')} · <Link to="/privacy">{t('footer.privacy')}</Link> · <Link to="/terms">{t('footer.terms')}</Link> · <Link to="/delete-account">{t('footer.delete')}</Link> · <Link to="/open-data">{t('footer.openData')}</Link>
       </footer>
     </>
   );

@@ -7,7 +7,9 @@ import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/Icon';
 import { Text, TextInput } from '@/components/Text';
+import * as WebBrowser from 'expo-web-browser';
 import { useI18n } from '@/i18n';
+import { legalUrl } from '@/lib/web-links';
 import { articleBody, articleTitle, cacheIsStale, categoryName, listArticles, listPlaces, placeName, type ArticleKind, type ExploreArticle, type ExploreCache, type ListedPlace } from '@/lib/explore';
 import { markdownToText } from '@/lib/markdown';
 import { coverUrl, readExploreCache, refreshExplore } from '@/lib/explore-data';
@@ -243,7 +245,11 @@ export default function ExploreScreen() {
             cache === null ? undefined : (
               <View style={styles.footer}>
                 <Text style={styles.footerText}>{t('explore.updated', { time: formatDateTime(cache.fetchedAt, lang) })}</Text>
-                {cache.places.some((p) => p.source === 'osm') && <Text style={styles.footerText}>{t('explore.osm')}</Text>}
+                {cache.places.some((p) => p.source === 'osm') && (
+                  <Text style={[styles.footerText, styles.osmLink]} onPress={() => { const url = legalUrl('open-data', lang); if (url) WebBrowser.openBrowserAsync(url); }} accessibilityRole="link">
+                    {t('explore.osm')}
+                  </Text>
+                )}
               </View>
             )
           }
@@ -273,6 +279,7 @@ export default function ExploreScreen() {
 }
 
 const styles = StyleSheet.create({
+  osmLink: { textDecorationLine: 'underline' },
   container: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingTop: 12 },

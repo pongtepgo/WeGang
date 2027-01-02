@@ -316,3 +316,99 @@ export function listArticles(articles: ExploreArticle[], opts: { kind: ArticleKi
     .filter((a) => a.published && (!a.expires_at || Date.parse(a.expires_at) > opts.now) && (!opts.kind || a.kind === opts.kind))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || Date.parse(b.published_at ?? b.updated_at) - Date.parse(a.published_at ?? a.updated_at));
 }
+
+// ─── OpenStreetMap import by province (part C, admin page) ─────────────────────────────────────────
+// Overpass API public instance: admins press "Search" now and then (well under its ~10,000 requests / 1 GB a day
+// guideline); the app itself never calls it. Imported data is ODbL: attribution plus the /open-data download.
+export const OVERPASS_DEFAULT_URL = 'https://overpass-api.de/api/interpreter';
+export const OVERPASS_MAX_RESULTS = 1000;
+
+/** The 77 provinces as named in OpenStreetMap (name:th "จังหวัด…", Bangkok "กรุงเทพมหานคร"). */
+export const THAI_PROVINCES: { th: string; en: string }[] = [
+  ['กรุงเทพมหานคร', 'Bangkok'], ['กระบี่', 'Krabi'], ['กาญจนบุรี', 'Kanchanaburi'], ['กาฬสินธุ์', 'Kalasin'], ['กำแพงเพชร', 'Kamphaeng Phet'],
+  ['ขอนแก่น', 'Khon Kaen'], ['จันทบุรี', 'Chanthaburi'], ['ฉะเชิงเทรา', 'Chachoengsao'], ['ชลบุรี', 'Chon Buri'], ['ชัยนาท', 'Chai Nat'],
+  ['ชัยภูมิ', 'Chaiyaphum'], ['ชุมพร', 'Chumphon'], ['เชียงราย', 'Chiang Rai'], ['เชียงใหม่', 'Chiang Mai'], ['ตรัง', 'Trang'],
+  ['ตราด', 'Trat'], ['ตาก', 'Tak'], ['นครนายก', 'Nakhon Nayok'], ['นครปฐม', 'Nakhon Pathom'], ['นครพนม', 'Nakhon Phanom'],
+  ['นครราชสีมา', 'Nakhon Ratchasima'], ['นครศรีธรรมราช', 'Nakhon Si Thammarat'], ['นครสวรรค์', 'Nakhon Sawan'], ['นนทบุรี', 'Nonthaburi'], ['นราธิวาส', 'Narathiwat'],
+  ['น่าน', 'Nan'], ['บึงกาฬ', 'Bueng Kan'], ['บุรีรัมย์', 'Buri Ram'], ['ปทุมธานี', 'Pathum Thani'], ['ประจวบคีรีขันธ์', 'Prachuap Khiri Khan'],
+  ['ปราจีนบุรี', 'Prachin Buri'], ['ปัตตานี', 'Pattani'], ['พระนครศรีอยุธยา', 'Phra Nakhon Si Ayutthaya'], ['พะเยา', 'Phayao'], ['พังงา', 'Phang Nga'],
+  ['พัทลุง', 'Phatthalung'], ['พิจิตร', 'Phichit'], ['พิษณุโลก', 'Phitsanulok'], ['เพชรบุรี', 'Phetchaburi'], ['เพชรบูรณ์', 'Phetchabun'],
+  ['แพร่', 'Phrae'], ['ภูเก็ต', 'Phuket'], ['มหาสารคาม', 'Maha Sarakham'], ['มุกดาหาร', 'Mukdahan'], ['แม่ฮ่องสอน', 'Mae Hong Son'],
+  ['ยโสธร', 'Yasothon'], ['ยะลา', 'Yala'], ['ร้อยเอ็ด', 'Roi Et'], ['ระนอง', 'Ranong'], ['ระยอง', 'Rayong'],
+  ['ราชบุรี', 'Ratchaburi'], ['ลพบุรี', 'Lop Buri'], ['ลำปาง', 'Lampang'], ['ลำพูน', 'Lamphun'], ['เลย', 'Loei'],
+  ['ศรีสะเกษ', 'Si Sa Ket'], ['สกลนคร', 'Sakon Nakhon'], ['สงขลา', 'Songkhla'], ['สตูล', 'Satun'], ['สมุทรปราการ', 'Samut Prakan'],
+  ['สมุทรสงคราม', 'Samut Songkhram'], ['สมุทรสาคร', 'Samut Sakhon'], ['สระแก้ว', 'Sa Kaeo'], ['สระบุรี', 'Saraburi'], ['สิงห์บุรี', 'Sing Buri'],
+  ['สุโขทัย', 'Sukhothai'], ['สุพรรณบุรี', 'Suphan Buri'], ['สุราษฎร์ธานี', 'Surat Thani'], ['สุรินทร์', 'Surin'], ['หนองคาย', 'Nong Khai'],
+  ['หนองบัวลำภู', 'Nong Bua Lam Phu'], ['อ่างทอง', 'Ang Thong'], ['อำนาจเจริญ', 'Amnat Charoen'], ['อุดรธานี', 'Udon Thani'], ['อุตรดิตถ์', 'Uttaradit'],
+  ['อุทัยธานี', 'Uthai Thani'], ['อุบลราชธานี', 'Ubon Ratchathani'],
+].map(([th, en]) => ({ th, en }));
+
+/** Which OSM features go into which starting category (by category key). Emergency numbers are never imported. */
+export const OSM_IMPORT_RULES: { key: string; selectors: string[] }[] = [
+  { key: 'hospital', selectors: ['["amenity"="hospital"]'] },
+  // Only highway and tourist police, to match the category; ordinary police stations are left out.
+  { key: 'police', selectors: ['["amenity"="police"]["name"~"ทางหลวง|ท่องเที่ยว|Highway|Tourist",i]'] },
+  { key: 'garage', selectors: ['["shop"="car_repair"]'] },
+  { key: 'fuel', selectors: ['["amenity"="fuel"]', '["amenity"="charging_station"]'] },
+  { key: 'tyres', selectors: ['["shop"="tyres"]', '["shop"="car_parts"]'] },
+  { key: 'rest', selectors: ['["highway"="rest_area"]', '["highway"="services"]'] },
+];
+
+const escapeOverpass = (s: string) => s.replace(/[\\"]/g, '\\$&');
+
+/** One Overpass query: the province area first (so a wrong name is noticed), then the chosen kinds of places. */
+export function buildOverpassQuery(provinceTh: string, categoryKeys: string[]): string {
+  const rules = OSM_IMPORT_RULES.filter((r) => categoryKeys.includes(r.key));
+  const name = escapeOverpass(provinceTh);
+  const pattern = provinceTh === 'กรุงเทพมหานคร' ? `^${name}$` : `^(จังหวัด)?${name}$`;
+  const parts = rules.flatMap((r) => r.selectors.map((s) => `  nwr${s}(area.p);`));
+  return [
+    '[out:json][timeout:90];',
+    `area["boundary"="administrative"]["admin_level"="4"]["name:th"~"${pattern}"]->.p;`,
+    '.p out ids;',
+    '(',
+    ...parts,
+    ');',
+    `out center tags ${OVERPASS_MAX_RESULTS};`,
+  ].join('\n');
+}
+
+export type OverpassElement = { type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
+
+/** The category key an OSM feature belongs to, by the same rules as the query. */
+export function osmCategoryKey(tags: Record<string, string>): string | null {
+  const name = `${tags.name ?? ''} ${tags['name:en'] ?? ''}`;
+  if (tags.amenity === 'hospital') return 'hospital';
+  if (tags.amenity === 'police') return /ทางหลวง|ท่องเที่ยว|highway|tourist/i.test(name) ? 'police' : null;
+  if (tags.shop === 'car_repair') return 'garage';
+  if (tags.amenity === 'fuel' || tags.amenity === 'charging_station') return 'fuel';
+  if (tags.shop === 'tyres' || tags.shop === 'car_parts') return 'tyres';
+  if (tags.highway === 'rest_area' || tags.highway === 'services') return 'rest';
+  return null;
+}
+
+export type OsmImportRow = OsmFill & { categoryKey: string };
+
+/** Turns the Overpass answer into rows to review. `areaFound` is false when the province name matched no boundary. */
+export function parseOverpass(elements: OverpassElement[]): { areaFound: boolean; rows: OsmImportRow[] } {
+  const areaFound = elements.some((e) => e.type === 'area');
+  const rows: OsmImportRow[] = [];
+  for (const e of elements) {
+    if (e.type === 'area' || !e.tags) continue;
+    const categoryKey = osmCategoryKey(e.tags);
+    if (!categoryKey) continue;
+    const lat = e.lat ?? e.center?.lat;
+    const lon = e.lon ?? e.center?.lon;
+    const t = e.tags;
+    const address = [t['addr:housenumber'], t['addr:street'], t['addr:subdistrict'], t['addr:district'], t['addr:province'], t['addr:postcode']]
+      .filter(Boolean)
+      .join(' ');
+    const names: Record<string, string> = {};
+    for (const k of ['name', 'name:th', 'name:en']) if (t[k]) names[k] = t[k];
+    // Fuel stations and shops often have only a brand (for example "PTT").
+    if (!names.name && !names['name:th'] && !names['name:en'] && t.brand) names.name = t.brand;
+    const fill = fromNominatim({ osm_type: e.type, osm_id: e.id, lat: lat === undefined ? undefined : String(lat), lon: lon === undefined ? undefined : String(lon), name: t.name, display_name: address, namedetails: names, extratags: t });
+    rows.push({ ...fill, categoryKey });
+  }
+  return { areaFound, rows };
+}

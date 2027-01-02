@@ -2,11 +2,11 @@ import type { Session } from '@supabase/supabase-js';
 import { APIProvider, Map, Marker, type MapMouseEvent } from '@vis.gl/react-google-maps';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ARTICLE_LIMITS, fromNominatim, LIMITS, validateArticle, type ArticleError, type ExploreArticle, NOMINATIM_DEFAULT_URL, NOMINATIM_MIN_INTERVAL_MS, nominatimSearchUrl, placeName, validatePlace,
+  ARTICLE_LIMITS, buildOverpassQuery, fromNominatim, OSM_IMPORT_RULES, OVERPASS_DEFAULT_URL, parseOverpass, THAI_PROVINCES, type OsmImportRow, type OverpassElement, LIMITS, validateArticle, type ArticleError, type ExploreArticle, NOMINATIM_DEFAULT_URL, NOMINATIM_MIN_INTERVAL_MS, nominatimSearchUrl, placeName, validatePlace,
   type ExploreCategory, type NominatimResult, type OsmFill, type PlaceError,
 } from '../../../src/lib/explore.ts';
 import {
-  adminErrorCode, can, deleteArticle, deletePlace, listAdminArticles, publicCoverUrl, removeCover, saveArticle, setArticlePublished, shrinkCover, uploadCover, grantRole, listAdminPlaces, listAdmins, listCategories, myRoles, revokeRole, ROLES,
+  adminErrorCode, can, deleteArticle, importDrafts, setManyPublished, deletePlace, listAdminArticles, publicCoverUrl, removeCover, saveArticle, setArticlePublished, shrinkCover, uploadCover, grantRole, listAdminPlaces, listAdmins, listCategories, myRoles, revokeRole, ROLES,
   saveCategory, savePlace, setPublished, type AdminPlace, type AdminRow, type Role,
 } from '../lib/admin';
 import { Markdown } from '../components/Markdown';
@@ -17,6 +17,7 @@ import { supabase } from '../lib/supabase';
 // Admin page (/admin). Nothing links here; the database decides what each admin may do, this page only follows it.
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 // Can be pointed at another Nominatim server without touching the code (the OSM operators may ask us to switch).
+const OVERPASS_URL = (import.meta.env.VITE_OVERPASS_URL as string | undefined) || OVERPASS_DEFAULT_URL;
 const NOMINATIM_URL = (import.meta.env.VITE_NOMINATIM_URL as string | undefined) || NOMINATIM_DEFAULT_URL;
 let lastOsmRequest = 0;
 const osmCache = new globalThis.Map<string, OsmFill[]>();
@@ -48,6 +49,11 @@ const TEXT = {
     verifyHint: 'ใส่วันที่เมื่อคุณตรวจข้อมูลกับแหล่งทางการแล้ว (เบอร์ฉุกเฉินต้องตรวจทุกครั้ง)', mapMissing: 'ยังไม่ได้ตั้ง Google Maps key กรอกพิกัดเองได้',
     err: { category: 'เลือกหมวด', name: 'ใส่ชื่ออย่างน้อยหนึ่งภาษา', location: 'ตำแหน่งไม่ถูกต้อง', phones: 'เบอร์โทรไม่ถูกต้อง (ตัวเลข + - เว้นวรรค 3–20 ตัว สูงสุด 5 เบอร์)', url: 'ลิงก์ต้องขึ้นต้นด้วย https://', length: 'ข้อความยาวเกินไป', verified: 'วันที่ไม่ถูกต้อง' } as Record<PlaceError, string>,
     osmSearch: 'ค้นหาจาก OpenStreetMap', osmPlaceholder: 'ชื่อสถานที่ เช่น โรงพยาบาลสระบุรี', osmButton: 'ค้นหา', osmSearching: 'กำลังค้นหา…', osmNone: 'ไม่พบใน OpenStreetMap ลองคำอื่น หรือกรอกเอง', osmFailed: 'ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง', osmUse: 'ใช้ข้อมูลนี้', osmFilled: 'เติมข้อมูลจาก OpenStreetMap แล้ว ตรวจและแก้ไขได้ก่อนบันทึก', osmAttribution: 'ข้อมูล © ผู้ร่วมพัฒนา OpenStreetMap', osmDuplicate: 'สถานที่นี้จาก OpenStreetMap มีอยู่ในรายการแล้ว', osmNoPhone: 'ไม่มีเบอร์โทร', osmFromSource: 'มาจาก OpenStreetMap',
+    tabImport: 'นำเข้าจาก OSM', province: 'จังหวัด', importKinds: 'ประเภทสถานที่', importSearch: 'ค้นหาใน OpenStreetMap', importSearching: 'กำลังค้นหา (อาจใช้เวลาถึง 1 นาที)…',
+    importNoArea: 'ไม่พบเขตจังหวัดนี้ใน OpenStreetMap', importFound: 'พบ {n} แห่ง (นำเข้าแล้ว {done} แห่ง)', importNone: 'ไม่พบสถานที่ตามประเภทที่เลือก', importFailed: 'ค้นหาไม่สำเร็จ บริการอาจยุ่งอยู่ ลองใหม่ภายหลัง',
+    importSelected: 'นำเข้า {n} รายการที่เลือกเป็นฉบับร่าง', importDone: 'นำเข้าแล้ว {n} รายการ เป็นฉบับร่าง ตรวจและเผยแพร่ได้ที่แท็บสถานที่มีประโยชน์', importAlready: 'นำเข้าแล้ว', importNoName: 'ไม่มีชื่อ (ข้าม)',
+    selectAll: 'เลือกทั้งหมด', selectNone: 'ไม่เลือก', importNote: 'ข้อมูลที่นำเข้าใช้สัญญาอนุญาต ODbL ของ OpenStreetMap: แอปแสดงที่มา และเปิดให้ดาวน์โหลดที่หน้า /open-data',
+    publishSelected: 'เผยแพร่ {n} รายการที่เลือก', hideSelected: 'ซ่อน {n} รายการที่เลือก', onlyDrafts: 'เฉพาะฉบับร่าง', onlyOsm: 'เฉพาะจาก OSM',
     tabNews: 'ข่าวสาร', kindLabel: 'ประเภท', newArticle: '+ เขียนบทความ', kindNews: 'ข่าวสาร', kindIdea: 'แนะนำที่เที่ยว', pinned: 'ปักหมุด', expires: 'หมดอายุหลังวันที่ (ไม่บังคับ)', expired: 'หมดอายุแล้ว',
     titleTh: 'หัวข้อภาษาไทย (บังคับ)', titleEn: 'หัวข้อภาษาอังกฤษ (ไม่บังคับ)', bodyTh: 'เนื้อหาภาษาไทย (บังคับ)', bodyEn: 'เนื้อหาภาษาอังกฤษ (ไม่บังคับ)', preview: 'ตัวอย่างที่ผู้ใช้จะเห็น',
     mdHelp: 'จัดรูปแบบได้: # หัวข้อใหญ่  ## หัวข้อรอง  **ตัวหนา**  - รายการ  [ข้อความ](https://ลิงก์)', sourceUrl: 'ลิงก์แหล่งข่าวต้นฉบับ (https://…)', cover: 'รูปปก (ระบบย่อให้ไม่เกิน 1600 px และ 2 MB)', removeCover: 'เอารูปออก', coverTooLarge: 'ย่อรูปให้ต่ำกว่า 2 MB ไม่ได้ ลองรูปอื่น',
@@ -69,6 +75,11 @@ const TEXT = {
     verifyHint: 'Set the date once you have checked the details against an official source (always for emergency numbers).', mapMissing: 'No Google Maps key; type the coordinates instead.',
     err: { category: 'Choose a category', name: 'Enter a name in at least one language', location: 'The location is not valid', phones: 'A phone number is not valid (digits, + - spaces, 3–20 characters, up to 5)', url: 'The link must start with https://', length: 'A text is too long', verified: 'The date is not valid' } as Record<PlaceError, string>,
     osmSearch: 'Search OpenStreetMap', osmPlaceholder: 'Place name, e.g. Saraburi Hospital', osmButton: 'Search', osmSearching: 'Searching…', osmNone: 'Not found in OpenStreetMap. Try other words, or fill it in yourself.', osmFailed: 'The search did not work. Try again.', osmUse: 'Use this', osmFilled: 'Filled in from OpenStreetMap. Check and edit before saving.', osmAttribution: 'Data © OpenStreetMap contributors', osmDuplicate: 'This OpenStreetMap place is already in the list.', osmNoPhone: 'no phone', osmFromSource: 'From OpenStreetMap',
+    tabImport: 'Import from OSM', province: 'Province', importKinds: 'Kinds of places', importSearch: 'Search OpenStreetMap', importSearching: 'Searching (can take up to a minute)…',
+    importNoArea: 'This province was not found in OpenStreetMap', importFound: '{n} found ({done} already imported)', importNone: 'No places of the chosen kinds', importFailed: 'The search did not work; the service may be busy. Try again later.',
+    importSelected: 'Import {n} selected as drafts', importDone: '{n} imported as drafts. Check and publish them in Useful places.', importAlready: 'Imported', importNoName: 'No name (skipped)',
+    selectAll: 'Select all', selectNone: 'Select none', importNote: 'Imported data is under the OpenStreetMap ODbL licence: the app shows the source and /open-data offers it for download.',
+    publishSelected: 'Publish {n} selected', hideSelected: 'Hide {n} selected', onlyDrafts: 'Drafts only', onlyOsm: 'From OSM only',
     tabNews: 'News', kindLabel: 'Kind', newArticle: '+ Write an article', kindNews: 'News', kindIdea: 'Place idea', pinned: 'Pinned', expires: 'Expires after (optional)', expired: 'Expired',
     titleTh: 'Thai title (required)', titleEn: 'English title (optional)', bodyTh: 'Thai text (required)', bodyEn: 'English text (optional)', preview: 'What people will see',
     mdHelp: 'Formatting: # big heading  ## heading  **bold**  - list item  [text](https://link)', sourceUrl: 'Original source link (https://…)', cover: 'Cover picture (shrunk to at most 1600 px and 2 MB)', removeCover: 'Remove picture', coverTooLarge: 'Could not get this picture under 2 MB. Try another one.',
@@ -88,7 +99,7 @@ export function Admin({ session }: { session: Session | null | undefined }) {
   const { lang } = useI18n();
   const L = TEXT[lang];
   const [roles, setRoles] = useState<Role[] | null>(null);
-  const [tab, setTab] = useState<'places' | 'categories' | 'news' | 'admins'>('places');
+  const [tab, setTab] = useState<'places' | 'categories' | 'import' | 'news' | 'admins'>('places');
   useEffect(() => {
     if (!supabase || !session) return;
     myRoles(supabase).then(setRoles, () => setRoles([]));
@@ -106,7 +117,7 @@ export function Admin({ session }: { session: Session | null | undefined }) {
   if (roles === null) return <p className="panel muted">{L.loading}</p>;
   if (roles.length === 0) return <p className="panel">{L.notAdmin}</p>;
   const tabs = [
-    ...(can(roles, 'places') ? (['places', 'categories'] as const) : []),
+    ...(can(roles, 'places') ? (['places', 'categories', 'import'] as const) : []),
     ...(can(roles, 'news') ? (['news'] as const) : []),
     ...(roles.includes('super') ? (['admins'] as const) : []),
   ];
@@ -120,12 +131,13 @@ export function Admin({ session }: { session: Session | null | undefined }) {
       <div className="admin-tabs" role="tablist">
         {tabs.map((t) => (
           <button key={t} role="tab" aria-selected={current === t} className={current === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {t === 'places' ? L.tabPlaces : t === 'categories' ? L.tabCategories : t === 'news' ? L.tabNews : L.tabAdmins}
+            {t === 'places' ? L.tabPlaces : t === 'categories' ? L.tabCategories : t === 'import' ? L.tabImport : t === 'news' ? L.tabNews : L.tabAdmins}
           </button>
         ))}
       </div>
       {current === 'places' && <PlacesAdmin L={L} userId={session.user.id} />}
       {current === 'categories' && <CategoriesAdmin L={L} />}
+      {current === 'import' && <ImportAdmin L={L} userId={session.user.id} />}
       {current === 'news' && <NewsAdmin L={L} userId={session.user.id} />}
       {current === 'admins' && <AdminsAdmin L={L} myId={session.user.id} />}
       {tabs.length === 0 && <p className="panel muted">{L.roles[roles[0]]}</p>}
@@ -150,6 +162,9 @@ function PlacesAdmin({ L, userId }: { L: Text; userId: string }) {
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [onlyDrafts, setOnlyDrafts] = useState(false);
+  const [onlyOsm, setOnlyOsm] = useState(false);
   const load = useCallback(async () => {
     try {
       const [c, p] = await Promise.all([listCategories(supabase!), listAdminPlaces(supabase!)]);
@@ -165,6 +180,7 @@ function PlacesAdmin({ L, userId }: { L: Text; userId: string }) {
   const byId = useMemo(() => new globalThis.Map(categories.map((c) => [c.id, c])), [categories]);
   const shown = (places ?? [])
     .filter((p) => !filter || p.category_id === filter)
+    .filter((p) => (!onlyDrafts || !p.published) && (!onlyOsm || p.source === 'osm'))
     .filter((p) => !query || [p.name_th, p.name_en, p.address, ...p.phones].some((v) => (v ?? '').toLowerCase().includes(query.toLowerCase())));
 
   async function act(fn: () => Promise<void>) {
@@ -187,7 +203,15 @@ function PlacesAdmin({ L, userId }: { L: Text; userId: string }) {
           {categories.map((c) => <option key={c.id} value={c.id}>{lang === 'th' ? c.name_th : c.name_en}</option>)}
         </select>
         <input type="search" placeholder={L.search} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <label className="inline"><input type="checkbox" checked={onlyDrafts} onChange={(e) => setOnlyDrafts(e.target.checked)} /> {L.onlyDrafts}</label>
+        <label className="inline"><input type="checkbox" checked={onlyOsm} onChange={(e) => setOnlyOsm(e.target.checked)} /> {L.onlyOsm}</label>
         <span className="muted">{fill(L.count, { n: shown.length })}</span>
+      </div>
+      <div className="admin-toolbar">
+        <button onClick={() => setSelected(new Set(shown.map((p) => p.id)))}>{L.selectAll}</button>
+        <button onClick={() => setSelected(new Set())}>{L.selectNone}</button>
+        <button disabled={selected.size === 0} onClick={() => act(async () => { await setManyPublished(supabase!, [...selected], true); setSelected(new Set()); })}>{fill(L.publishSelected, { n: selected.size })}</button>
+        <button disabled={selected.size === 0} onClick={() => act(async () => { await setManyPublished(supabase!, [...selected], false); setSelected(new Set()); })}>{fill(L.hideSelected, { n: selected.size })}</button>
       </div>
       {error && <p className="error">{error}</p>}
       {!places && <p className="muted">{L.loading}</p>}
@@ -195,6 +219,7 @@ function PlacesAdmin({ L, userId }: { L: Text; userId: string }) {
         <tbody>
           {shown.map((p) => (
             <tr key={p.id}>
+              <td><input type="checkbox" aria-label={placeName(p, lang)} checked={selected.has(p.id)} onChange={(e) => setSelected((cur) => { const next = new Set(cur); if (e.target.checked) next.add(p.id); else next.delete(p.id); return next; })} /></td>
               <td><span className={p.published ? 'tag ok' : 'tag'}>{p.published ? L.published : L.draft}</span></td>
               <td>
                 <strong>{placeName(p, lang)}</strong>
@@ -621,6 +646,124 @@ function ArticleForm({ L, initial, userId, onCancel, onSaved }: { L: Text; initi
         <button className="primary" onClick={save} disabled={saving}>{L.save}</button>
         <button onClick={onCancel}>{L.cancel}</button>
       </div>
+    </section>
+  );
+}
+
+// ─── OpenStreetMap import ──────────────────────────────────────────────────────────────────────────
+function ImportAdmin({ L, userId }: { L: Text; userId: string }) {
+  const { lang } = useI18n();
+  const [categories, setCategories] = useState<ExploreCategory[]>([]);
+  const [existing, setExisting] = useState<Set<string>>(new Set());
+  const [province, setProvince] = useState('สระบุรี');
+  const [kinds, setKinds] = useState<string[]>(OSM_IMPORT_RULES.map((r) => r.key));
+  const [rows, setRows] = useState<OsmImportRow[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const load = useCallback(async () => {
+    const [c, p] = await Promise.all([listCategories(supabase!), listAdminPlaces(supabase!)]);
+    setCategories(c);
+    setExisting(new Set(p.map((x) => (x as AdminPlace & { osm_id?: string | null }).osm_id).filter((x): x is string => !!x)));
+  }, []);
+  useEffect(() => {
+    load().catch(() => setNote(L.error));
+  }, [load, L]);
+  const catByKey = useMemo(() => new globalThis.Map(categories.filter((c) => c.key).map((c) => [c.key!, c])), [categories]);
+  const importable = (r: OsmImportRow) => !!r.osmId && !existing.has(r.osmId) && !!(r.nameTh || r.nameEn) && catByKey.has(r.categoryKey);
+
+  async function search() {
+    setBusy(true);
+    setNote('');
+    setRows(null);
+    try {
+      const res = await fetch(OVERPASS_URL, {
+        method: 'POST',
+        body: new URLSearchParams({ data: buildOverpassQuery(province, kinds) }),
+        referrerPolicy: 'strict-origin',
+      });
+      if (!res.ok) throw new Error(`overpass ${res.status}`);
+      const { elements } = (await res.json()) as { elements: OverpassElement[] };
+      const result = parseOverpass(elements ?? []);
+      if (!result.areaFound) return setNote(L.importNoArea);
+      setRows(result.rows);
+      setPicked(new Set(result.rows.filter(importable).map((r) => r.osmId!)));
+      setNote(result.rows.length ? fill(L.importFound, { n: result.rows.length, done: result.rows.filter((r) => r.osmId && existing.has(r.osmId)).length }) : L.importNone);
+    } catch {
+      setNote(L.importFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function importPicked() {
+    if (!rows) return;
+    setBusy(true);
+    try {
+      const chosen = rows.filter((r) => r.osmId && picked.has(r.osmId) && importable(r));
+      const toSave = chosen.flatMap((r) => {
+        const v = validatePlace({ categoryId: catByKey.get(r.categoryKey)!.id, nameTh: r.nameTh, nameEn: r.nameEn, lat: r.lat, lng: r.lng, phones: r.phones, address: r.address, hours: r.hours, url: r.url, note: '', verifiedAt: '' });
+        return v.ok ? [{ ...v.row, osm_id: r.osmId }] : [];
+      });
+      const n = await importDrafts(supabase!, toSave, userId);
+      setNote(fill(L.importDone, { n }));
+      setRows(null);
+      await load();
+    } catch {
+      setNote(L.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const catLabel = (key: string) => { const c = catByKey.get(key); return c ? (lang === 'th' ? c.name_th : c.name_en) : key; };
+  return (
+    <section className="panel wide admin-form">
+      <p className="muted small">{L.importNote} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></p>
+      <label>{L.province}
+        <select value={province} onChange={(e) => setProvince(e.target.value)}>
+          {THAI_PROVINCES.map((p) => <option key={p.th} value={p.th}>{lang === 'th' ? p.th : p.en}</option>)}
+        </select>
+      </label>
+      <div>
+        <strong className="small">{L.importKinds}</strong>
+        <div className="row-buttons">
+          {OSM_IMPORT_RULES.map((r) => (
+            <label key={r.key} className="inline">
+              <input type="checkbox" checked={kinds.includes(r.key)} onChange={(e) => setKinds((cur) => (e.target.checked ? [...cur, r.key] : cur.filter((k) => k !== r.key)))} /> {catLabel(r.key)}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="row-buttons">
+        <button className="primary" disabled={busy || kinds.length === 0} onClick={search}>{busy && !rows ? L.importSearching : L.importSearch}</button>
+      </div>
+      {note && <p className="muted">{note}</p>}
+      {rows && rows.length > 0 && (
+        <>
+          <div className="row-buttons">
+            <button onClick={() => setPicked(new Set(rows.filter(importable).map((r) => r.osmId!)))}>{L.selectAll}</button>
+            <button onClick={() => setPicked(new Set())}>{L.selectNone}</button>
+            <button className="primary" disabled={busy || picked.size === 0} onClick={importPicked}>{fill(L.importSelected, { n: picked.size })}</button>
+          </div>
+          <table className="admin-table">
+            <tbody>
+              {rows.map((r, i) => {
+                const ok = importable(r);
+                const done = !!r.osmId && existing.has(r.osmId);
+                return (
+                  <tr key={r.osmId ?? i} className={ok ? '' : 'muted'}>
+                    <td><input type="checkbox" disabled={!ok} checked={!!r.osmId && picked.has(r.osmId)} onChange={(e) => setPicked((cur) => { const next = new Set(cur); if (e.target.checked) next.add(r.osmId!); else next.delete(r.osmId!); return next; })} /></td>
+                    <td>
+                      <strong>{r.nameTh || r.nameEn || L.importNoName}</strong>{done && <span className="tag">{L.importAlready}</span>}
+                      <div className="muted small">{[catLabel(r.categoryKey), r.nameTh && r.nameEn ? r.nameEn : '', r.phones.join(', '), r.address].filter(Boolean).join(' · ')}</div>
+                    </td>
+                    <td className="small"><a href={`https://www.openstreetmap.org/${r.osmId}`} target="_blank" rel="noreferrer">{r.osmId}</a></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
     </section>
   );
 }

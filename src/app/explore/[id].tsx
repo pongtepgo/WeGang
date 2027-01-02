@@ -8,7 +8,9 @@ import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { Button, Card } from '@/components/ui';
 import { createPlanStop, listTrips, PlanError } from '@/db/repo';
+import * as WebBrowser from 'expo-web-browser';
 import { useI18n } from '@/i18n';
+import { legalUrl } from '@/lib/web-links';
 import { categoryName, placeName, shareText, type ExploreCategory, type ExplorePlace } from '@/lib/explore';
 import { readExploreCache } from '@/lib/explore-data';
 import { iconOf } from '@/lib/explore-ui';
@@ -101,7 +103,11 @@ export default function ExplorePlaceScreen() {
         </View>
       </Card>
       <Text style={styles.disclaimer}>{t('explore.disclaimer')}</Text>
-      {place.source === 'osm' && <Text style={styles.muted}>{t('explore.osm')}</Text>}
+      {place.source === 'osm' && (
+                  <Text style={[styles.muted, styles.osmLink]} onPress={() => { const url = legalUrl('open-data', lang); if (url) WebBrowser.openBrowserAsync(url); }} accessibilityRole="link">
+                    {t('explore.osm')}
+                  </Text>
+                )}
       <ActionSheet visible={tripChoices !== null} title={t('explore.chooseTrip')} actions={tripChoices ?? []} onClose={() => setTripChoices(null)} />
     </ScrollView>
   );
@@ -117,6 +123,7 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  osmLink: { textDecorationLine: 'underline' },
   container: { padding: 16, gap: 10, paddingBottom: 40 },
   pad: { padding: 24 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },

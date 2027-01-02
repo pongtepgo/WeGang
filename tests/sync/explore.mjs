@@ -110,4 +110,33 @@ test('articles: title and body follow the screen language and fall back to Thai;
 test('an old copy on the phone without articles still loads', () => {
   assert.deepEqual(X.parseCache(JSON.stringify({ fetchedAt: 1, categories: [], places: [] })).articles, []);
 });
+test('provinces: 77, unique, Saraburi and Bangkok included', () => {
+  assert.equal(X.THAI_PROVINCES.length, 77); assert.equal(new Set(X.THAI_PROVINCES.map((p) => p.th)).size, 77); assert.equal(new Set(X.THAI_PROVINCES.map((p) => p.en)).size, 77);
+  assert.ok(X.THAI_PROVINCES.some((p) => p.th === 'สระบุรี')); assert.ok(X.THAI_PROVINCES.some((p) => p.th === 'กรุงเทพมหานคร'));
+});
+test('overpass query: province boundary by Thai name (with or without จังหวัด), only the chosen kinds, area printed first, capped results', () => {
+  const q = X.buildOverpassQuery('สระบุรี', ['hospital', 'fuel']);
+  assert.match(q, /\["name:th"~"\^\(จังหวัด\)\?สระบุรี\$"\]->\.p;/); assert.match(q, /\.p out ids;/);
+  assert.match(q, /nwr\["amenity"="hospital"\]\(area\.p\);/); assert.match(q, /nwr\["amenity"="charging_station"\]\(area\.p\);/);
+  assert.doesNotMatch(q, /car_repair|police/); assert.match(q, /out center tags 1000;/); assert.match(q, /\[timeout:90\]/);
+  assert.match(X.buildOverpassQuery('กรุงเทพมหานคร', ['garage']), /"\^กรุงเทพมหานคร\$"/);
+  assert.match(X.buildOverpassQuery('a"b', ['garage']), /a\\"b/, 'quotes in a name cannot break the query');
+  assert.ok(!X.OSM_IMPORT_RULES.some((r) => r.key === 'emergency'), 'emergency numbers are never imported');
+});
+test('overpass answer: area found or not, categories by tags, highway/tourist police only, ways use their centre, address from addr tags', () => {
+  const r = X.parseOverpass([
+    { type: 'area', id: 3601908818 },
+    { type: 'way', id: 1, center: { lat: 14.53, lon: 100.91 }, tags: { amenity: 'hospital', name: 'โรงพยาบาลสระบุรี', 'name:en': 'Saraburi Hospital', phone: '036 316 555', 'addr:street': 'ถนนเทศบาล 4', 'addr:province': 'สระบุรี' } },
+    { type: 'node', id: 2, lat: 14.6, lon: 100.9, tags: { amenity: 'police', name: 'สถานีตำรวจภูธรเมือง' } },
+    { type: 'node', id: 3, lat: 14.6, lon: 100.9, tags: { amenity: 'police', name: 'ตำรวจทางหลวง กก.2' } },
+    { type: 'node', id: 4, lat: 14.7, lon: 101, tags: { amenity: 'fuel', brand: 'PTT' } },
+    { type: 'node', id: 5, lat: 14.7, lon: 101, tags: { shop: 'bakery', name: 'x' } },
+  ]);
+  assert.equal(r.areaFound, true);
+  assert.deepEqual(r.rows.map((x) => [x.osmId, x.categoryKey]), [['way/1', 'hospital'], ['node/3', 'police'], ['node/4', 'fuel']]);
+  assert.deepEqual([r.rows[0].lat, r.rows[0].lng, r.rows[0].nameTh, r.rows[0].nameEn, r.rows[0].phones, r.rows[0].address], [14.53, 100.91, 'โรงพยาบาลสระบุรี', 'Saraburi Hospital', ['036 316 555'], 'ถนนเทศบาล 4 สระบุรี']);
+  assert.equal(r.rows[2].nameEn, 'PTT', 'a fuel station with only a brand is named by the brand');
+  assert.equal(X.parseOverpass([{ type: 'node', id: 6, lat: 1, lon: 1, tags: { amenity: 'fuel' } }]).rows[0].nameEn, '', 'no name and no brand: the admin must add a name or skip it');
+  assert.equal(X.parseOverpass([]).areaFound, false);
+});
 console.log(`\n${passed} passed`);
