@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useI18n } from '@/i18n';
 import { formatDateTime } from '@/lib/format';
 import { combineDateTime, dayOptions, MINUTE_STEP, roundToStep, startOfDay } from '@/lib/plan';

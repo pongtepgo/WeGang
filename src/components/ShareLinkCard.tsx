@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Share, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '@/components/Text';
 import type { Trip } from '@/db/types';
 import { useI18n } from '@/i18n';
 import { groupErrorKey } from '@/lib/group-errors';

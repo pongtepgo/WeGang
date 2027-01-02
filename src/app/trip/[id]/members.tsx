@@ -1,7 +1,8 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useAuth } from '@/auth/AuthProvider';
 import { ShareLinkCard } from '@/components/ShareLinkCard';
 import { Button, Card } from '@/components/ui';
@@ -219,7 +220,7 @@ export default function MembersScreen() {
           {!signedIn ? (
             <Card style={styles.card}>
               <Text style={styles.body}>{t('group.needSignIn')}</Text>
-              <Button label={t('group.goToSettings')} variant="secondary" onPress={() => router.push('/settings')} />
+              <Button label={t('group.goToSettings')} variant="secondary" onPress={() => router.push('/me')} />
             </Card>
           ) : (
             <Card style={styles.card}>

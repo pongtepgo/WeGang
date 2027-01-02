@@ -1,18 +1,20 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { colors, radius } from '@/theme';
 
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: 'primary' | 'accent' | 'secondary' | 'light' | 'danger';
   disabled?: boolean;
   loading?: boolean;
   style?: ViewStyle;
 };
 
 export function Button({ label, onPress, variant = 'primary', disabled, loading, style }: ButtonProps) {
-  const bg = variant === 'primary' ? colors.primary : variant === 'danger' ? colors.danger : colors.surface;
-  const fg = variant === 'secondary' ? colors.ink : '#fff';
+  const bg =
+    variant === 'primary' ? colors.primary : variant === 'accent' ? colors.accent : variant === 'danger' ? colors.danger : variant === 'light' ? 'transparent' : colors.surface;
+  const fg = variant === 'secondary' ? colors.primary : variant === 'light' ? '#fff' : variant === 'accent' ? colors.onAccent : '#fff';
   return (
     <Pressable
       accessibilityRole="button"
@@ -22,6 +24,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
         styles.button,
         { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.85 : 1 },
         variant === 'secondary' && styles.buttonSecondary,
+        variant === 'light' && styles.buttonLight,
         style,
       ]}
     >
@@ -45,25 +48,28 @@ export function Stat({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: 16,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonSecondary: { borderWidth: 1, borderColor: colors.border },
+  buttonSecondary: { borderWidth: 1.5, borderColor: colors.primary },
+  buttonLight: { borderWidth: 1.5, borderColor: '#fff' },
   buttonLabel: { fontSize: 15, fontWeight: '700' },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: 14,
-    shadowColor: '#1f2a44',
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: colors.primary,
     shadowOpacity: 0.06,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
   stat: { flex: 1, alignItems: 'center' },
-  statValue: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  statValue: { fontSize: 17, fontWeight: '700', color: colors.primary },
   statLabel: { fontSize: 11, color: colors.muted, marginTop: 2 },
 });

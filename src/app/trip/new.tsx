@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { Button } from '@/components/ui';
 import { createTrip } from '@/db/repo';
 import { useI18n } from '@/i18n';

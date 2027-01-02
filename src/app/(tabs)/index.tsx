@@ -1,7 +1,9 @@
-import { Link, Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
+import { Icon } from '@/components/Icon';
 import { Card } from '@/components/ui';
 import { listTrips } from '@/db/repo';
 import type { TripSummary } from '@/db/types';
@@ -38,15 +40,6 @@ export default function TripListScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Link href="/settings" style={styles.headerLink} accessibilityLabel={t('settings.title')}>
-              ⚙
-            </Link>
-          ),
-        }}
-      />
       <FlatList
         data={trips}
         keyExtractor={(item) => String(item.id)}
@@ -61,7 +54,10 @@ export default function TripListScreen() {
                 </Text>
                 {recordingTripId === item.id && <Text style={styles.badge}>● {t('trips.recording')}</Text>}
                 {(item.member_count > 1 || item.owner_id !== null) && (
-                  <Text style={styles.group}>👥 {t('group.people', { n: item.member_count })}</Text>
+                  <View style={styles.groupRow}>
+                    <Icon name="users" size={14} color={colors.primary} />
+                    <Text style={styles.group}>{t('group.people', { n: item.member_count })}</Text>
+                  </View>
                 )}
               </View>
               <Text style={styles.date}>{formatDateTime(item.created_at, lang)}</Text>
@@ -82,10 +78,12 @@ export default function TripListScreen() {
       />
       <View style={styles.fabRow}>
         <Pressable style={[styles.fab, styles.fabSecondary]} onPress={() => router.push('/join')} accessibilityRole="button">
+          <Icon name="user-plus" size={18} color={colors.primary} />
           <Text style={[styles.fabLabel, styles.fabSecondaryLabel]}>{t('group.join')}</Text>
         </Pressable>
         <Pressable style={styles.fab} onPress={() => router.push('/trip/new')} accessibilityRole="button">
-          <Text style={styles.fabLabel}>＋ {t('trips.new')}</Text>
+          <Icon name="plus" size={18} color={colors.onAccent} />
+          <Text style={styles.fabLabel}>{t('trips.new')}</Text>
         </Pressable>
       </View>
     </View>
@@ -97,24 +95,27 @@ const styles = StyleSheet.create({
   list: { padding: 16, paddingBottom: 100, gap: 12 },
   card: { gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  name: { flex: 1, fontSize: 17, fontWeight: '800', color: colors.ink },
+  name: { flex: 1, fontSize: 17, fontWeight: '700', color: colors.primary },
   badge: { fontSize: 12, fontWeight: '700', color: colors.danger },
   date: { fontSize: 12, color: colors.muted },
   summary: { fontSize: 13, color: colors.ink, marginTop: 4 },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 60, fontSize: 15 },
-  headerLink: { fontSize: 22, color: colors.ink, paddingHorizontal: 8 },
-  group: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  groupRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  group: { fontSize: 12, fontWeight: '600', color: colors.primary },
   shared: { fontSize: 12, color: colors.muted },
   lost: { fontSize: 12, color: colors.danger },
   fabRow: { position: 'absolute', right: 16, bottom: 24, flexDirection: 'row', gap: 10 },
-  fabSecondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  fabSecondaryLabel: { color: colors.ink },
+  fabSecondary: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.primary },
+  fabSecondaryLabel: { color: colors.primary },
   fab: {
-    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.accent,
     borderRadius: 28,
     paddingHorizontal: 20,
     paddingVertical: 14,
     elevation: 4,
   },
-  fabLabel: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  fabLabel: { color: colors.onAccent, fontWeight: '700', fontSize: 15 },
 });

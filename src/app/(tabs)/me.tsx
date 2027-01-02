@@ -1,17 +1,22 @@
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { useAuth } from '@/auth/AuthProvider';
+import { Icon } from '@/components/Icon';
 import { Button, Card } from '@/components/ui';
 import { getKv, setKv } from '@/db/repo';
 import { useI18n, type LangPreference } from '@/i18n';
 import { buildDiagnostics } from '@/lib/diagnostics';
 import { formatDateTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
+import { legalUrl } from '@/lib/web-links';
 import { DEFAULT_QUALITY, KV_QUALITY, type QualityPreset } from '@/location/presets';
 import { useSync } from '@/sync/SyncProvider';
 import { colors } from '@/theme';
+import type { IconName } from '@/theme/icon-glyphs';
 
 const LANGUAGES: LangPreference[] = ['system', 'th', 'en'];
 const QUALITIES: QualityPreset[] = ['saver', 'balanced', 'detailed'];
@@ -28,6 +33,19 @@ function Option({ label, desc, selected, onPress }: { label: string; desc?: stri
   );
 }
 
+function LinkRow({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.linkRow} accessibilityRole="link">
+      <Icon name={icon} size={20} color={colors.primary} />
+      <Text style={styles.linkLabel}>{label}</Text>
+      <Icon name="chevron-right" size={18} color={colors.muted} />
+    </Pressable>
+  );
+}
+function openLegal(page: 'terms' | 'privacy') {
+  const url = legalUrl(page);
+  if (url) WebBrowser.openBrowserAsync(url);
+}
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
@@ -237,6 +255,19 @@ export default function SettingsScreen() {
         <Text style={styles.guideText}>4. {t('settings.battery.step4')}</Text>
       </Card>
 
+      <Text style={styles.section}>{t('me.about')}</Text>
+      <Card style={styles.links}>
+        <LinkRow icon="file-text" label={t('me.terms')} onPress={() => openLegal('terms')} />
+        <LinkRow icon="shield-check" label={t('me.privacy')} onPress={() => openLegal('privacy')} />
+        <LinkRow
+          icon="sparkles"
+          label={t('me.welcome')}
+          onPress={async () => {
+            await setKv(db, 'welcome_seen', '0');
+            router.push('/welcome');
+          }}
+        />
+      </Card>
       <Button label={t('diag.button')} variant="secondary" onPress={shareDiagnostics} />
       <Text style={styles.note}>{t('diag.hint')}</Text>
       <Text style={styles.about}>{t('settings.about')}</Text>
@@ -245,6 +276,9 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  links: { paddingVertical: 4 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  linkLabel: { flex: 1, fontSize: 15, color: colors.ink },
   container: { padding: 16, gap: 10, paddingBottom: 40 },
   section: { fontSize: 13, fontWeight: '800', color: colors.muted, marginTop: 10, textTransform: 'uppercase' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },

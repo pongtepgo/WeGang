@@ -69,27 +69,93 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
   },
 };
 
-const terms: Record<'th' | 'en', { title: string; sections: Section[] }> = {
+// Terms & Conditions: sections 1-7 are the owner's text. Sections 8-14 (service, account deletion, paid membership,
+// Market, emergency button, changes, governing law) were added as standard wording for features that are built or planned;
+// have a lawyer review the whole text before the Play Store release.
+type TermsSection = Section & { link?: 'privacy' };
+const terms: Record<'th' | 'en', { title: string; sections: TermsSection[] }> = {
   th: {
-    title: 'ข้อกำหนดการใช้งาน',
+    title: 'ข้อกำหนดและเงื่อนไขการใช้งาน',
     sections: [
-      { h: 'การใช้งาน', p: ['WeGang ให้บริการฟรีตามสภาพที่เป็นอยู่ อาจมีการเปลี่ยนแปลงหรือหยุดให้บริการได้ โปรดสำรองข้อมูลสำคัญของคุณ'] },
-      { h: 'เนื้อหาของคุณ', p: ['คุณเป็นเจ้าของรูป วิดีโอ และข้อมูลที่เพิ่ม และรับผิดชอบสิ่งที่แชร์ให้ผู้อื่น โปรดขอความยินยอมก่อนแชร์รูปหรือตำแหน่งของคนอื่น'] },
-      { h: 'ข้อห้าม', p: ['ห้ามใช้ WeGang ติดตามบุคคลโดยไม่ได้รับความยินยอม หรือเผยแพร่เนื้อหาที่ผิดกฎหมาย'] },
-      { h: 'ความรับผิด', p: ['ตำแหน่ง GPS อาจคลาดเคลื่อน อย่าใช้ WeGang เป็นเครื่องมือนำทางหรือความปลอดภัยเพียงอย่างเดียว'] },
+      { h: '1. การยอมรับข้อตกลง', p: ['เมื่อคุณสร้างบัญชีหรือใช้แอป WeGang (“แอปพลิเคชัน”) ถือว่าคุณยอมรับข้อตกลงและเงื่อนไขนี้ (“ข้อตกลง”) หากคุณไม่เห็นด้วย กรุณางดใช้แอปนี้'] },
+      { h: '2. คุณสมบัติผู้ใช้', p: ['คุณต้องมีอายุ 18 ปีขึ้นไปในการใช้แอป WeGang โดยการใช้แอปฯ คุณยืนยันว่ามีสิทธิ์ทางกฎหมายในการเข้าร่วมข้อตกลงนี้'] },
+      { h: '3. บัญชีผู้ใช้และความปลอดภัย', p: ['คุณต้องรับผิดชอบต่อความปลอดภัยของบัญชีผู้ใช้เองทุกประการ หากพบการใช้โดยไม่ได้รับอนุญาต กรุณาแจ้งเราทันที'] },
+      { h: '4. การสร้างทริปกลุ่มและเนื้อหาจากผู้ใช้', p: [
+        'WeGang อนุญาตให้คุณสร้างหรือเข้าร่วมทริป แชร์ข้อความ สถานที่ และเนื้อหาต่าง ๆ โดยคุณต้องรับผิดชอบต่อสิ่งที่คุณโพสต์ และต้องไม่โพสต์สิ่งผิดกฎหมายหรือรบกวนสิทธิผู้อื่น',
+        'คุณเป็นเจ้าของรูป วิดีโอ และข้อมูลที่คุณเพิ่ม และอนุญาตให้ WeGang เก็บและแสดงเนื้อหานั้นให้สมาชิกทริปหรือผู้ที่ได้รับลิงก์จากคุณ เพื่อให้บริการเท่านั้น โปรดขอความยินยอมก่อนแชร์รูปหรือตำแหน่งของผู้อื่น',
+      ] },
+      { h: '5. ความปลอดภัยและการแชร์ตำแหน่ง', p: ['การแชร์ตำแหน่งและฟีเจอร์ด้านความปลอดภัยจัดทำขึ้นเพื่อความสะดวก ผู้ใช้ต้องรับผิดชอบความปลอดภัยของตนเองในระหว่างการเดินทาง WeGang จะไม่รับผิดชอบต่ออุบัติเหตุหรือความเสียหายที่อาจเกิดขึ้น ตำแหน่ง GPS อาจคลาดเคลื่อน อย่าใช้ WeGang เป็นเครื่องมือนำทางหรือความปลอดภัยเพียงอย่างเดียว'] },
+      { h: '6. ความเป็นส่วนตัว', p: ['WeGang เคารพในความเป็นส่วนตัวของคุณ กรุณาอ่านนโยบายความเป็นส่วนตัวเพื่อรายละเอียดการใช้ข้อมูล'], link: 'privacy' },
+      { h: '7. กิจกรรมต้องห้าม', p: [
+        'คุณตกลงว่าจะไม่ใช้แอปในทางที่ผิด เช่น',
+        '• แอบอ้างเป็นผู้อื่น',
+        '• โพสต์สแปมหรือเนื้อหาอันตราย',
+        '• ติดตามบุคคลอื่นโดยไม่ได้รับความยินยอม',
+        '• ละเมิดกฎหมายใด ๆ',
+      ] },
+      { h: '8. การให้บริการ', p: ['WeGang ให้บริการตามสภาพที่เป็นอยู่ อาจมีการเปลี่ยนแปลง ระงับ หรือหยุดให้บริการบางส่วนหรือทั้งหมดได้ โปรดสำรองข้อมูลสำคัญของคุณ เราไม่รับประกันว่าบริการจะไม่มีข้อผิดพลาดหรือไม่หยุดชะงัก'] },
+      { h: '9. การลบบัญชีและการยุติการใช้งาน', p: [
+        'คุณลบบัญชีได้ทุกเมื่อในแอป (ตั้งค่า → บัญชีและสำรองข้อมูล → ลบบัญชี) หรือผ่านหน้าลบบัญชีบนเว็บไซต์ การลบจะลบข้อมูลของคุณบนคลาวด์ถาวร รวมถึงทริปกลุ่มที่คุณเป็นเจ้าของ และไม่สามารถกู้คืนได้',
+        'เราอาจระงับหรือปิดบัญชีที่ฝ่าฝืนข้อตกลงนี้ หรือที่ใช้งานในทางที่เป็นอันตรายต่อผู้อื่น',
+      ] },
+      { h: '10. สมาชิกแบบเสียเงินและการชำระเงิน', p: [
+        'ฟีเจอร์บางอย่างอาจต้องใช้สมาชิกแบบเสียเงิน (เมื่อเปิดให้บริการ) ราคาและรอบการชำระเงินจะแสดงให้เห็นก่อนคุณยืนยันการซื้อ',
+        'การสมัครสมาชิกชำระผ่าน Google Play และต่ออายุอัตโนมัติจนกว่าคุณจะยกเลิกในการตั้งค่าการสมัครสมาชิกของ Google Play การคืนเงินเป็นไปตามนโยบายของ Google Play',
+        'เราอาจเปลี่ยนราคาหรือสิทธิ์ของแต่ละแพ็กเกจ โดยจะแจ้งให้ทราบล่วงหน้าตามสมควร',
+      ] },
+      { h: '11. Market และผู้ขายภายนอก', p: [
+        'Market แสดงสินค้าและบริการของผู้ขายหรือพาร์ตเนอร์ภายนอก WeGang ไม่ใช่ผู้ขาย และไม่รับผิดชอบต่อคุณภาพ การจัดส่ง การรับประกัน หรือข้อพิพาท การซื้อขายเป็นข้อตกลงระหว่างคุณกับผู้ขายตามเงื่อนไขของผู้ขาย ลิงก์บางรายการอาจพาไปยังเว็บไซต์ภายนอก',
+      ] },
+      { h: '12. ปุ่มฉุกเฉินและการแจ้งเตือน', p: [
+        'ปุ่มฉุกเฉินส่งการแจ้งเตือนพร้อมตำแหน่งของคุณไปยังสมาชิกในทริปและเจ้าของทริปเท่านั้น ไม่ได้เป็นบริการฉุกเฉิน ไม่ได้แจ้งตำรวจ รถพยาบาล หรือหน่วยกู้ภัย และเราไม่รับประกันว่าการแจ้งเตือนจะถึงหรือมีคนเห็น เพราะขึ้นอยู่กับอินเทอร์เน็ต GPS แบตเตอรี่ และการตั้งค่าการแจ้งเตือนของเครื่อง',
+        'หากเกิดเหตุฉุกเฉิน โปรดโทรหาหน่วยงานฉุกเฉินก่อน เช่น 191 (ตำรวจ) หรือ 1669 (เจ็บป่วยฉุกเฉิน) หรือเบอร์ฉุกเฉินของพื้นที่นั้น',
+      ] },
+      { h: '13. การแก้ไขข้อตกลง', p: ['เราอาจปรับปรุงข้อตกลงนี้เป็นครั้งคราว หากมีการเปลี่ยนแปลงสำคัญ เราจะแจ้งในแอปหรือบนเว็บไซต์ การใช้งานต่อหลังการแจ้งถือว่าคุณยอมรับข้อตกลงที่ปรับปรุงแล้ว'] },
+      { h: '14. กฎหมายที่ใช้บังคับและการติดต่อ', p: ['ข้อตกลงนี้อยู่ภายใต้กฎหมายของประเทศไทย หากมีคำถามเกี่ยวกับข้อตกลง ติดต่อเราได้ตามช่องทางด้านล่าง'] },
     ],
   },
   en: {
-    title: 'Terms of Use',
+    title: 'Terms & Conditions',
     sections: [
-      { h: 'Using WeGang', p: ['WeGang is provided free of charge, as is. It may change or stop; please keep backups of anything important.'] },
-      { h: 'Your content', p: ['You own the photos, videos and data you add and are responsible for what you share. Ask for consent before sharing other people’s photos or location.'] },
-      { h: 'Not allowed', p: ['Do not use WeGang to track anyone without their consent or to publish unlawful content.'] },
-      { h: 'Liability', p: ['GPS positions can be inaccurate. Do not rely on WeGang alone for navigation or safety.'] },
+      { h: '1. Acceptance of Terms', p: ['By creating an account or using WeGang (“the App”), you agree to these Terms & Conditions (“Terms”). If you disagree, please refrain from using the App.'] },
+      { h: '2. Eligibility', p: ['You must be at least 18 years old to use WeGang. By using the App, you confirm that you are legally eligible to enter into these Terms.'] },
+      { h: '3. Account & Security', p: ['You are responsible for maintaining the confidentiality of your login information and all activities that occur under your account. Notify us immediately if you suspect unauthorized use.'] },
+      { h: '4. Group Trips & User Content', p: [
+        'WeGang lets you create/join group trips, share messages, locations, and other content. You are responsible for all content you post and must not post anything illegal, inappropriate, or infringe on others’ rights.',
+        'You own the photos, videos and data you add, and you allow WeGang to store and show that content to your trip members or the people you give a link to, only to provide the service. Ask for consent before sharing other people’s photos or location.',
+      ] },
+      { h: '5. Safety & Location Sharing', p: ['Location and safety features are provided for convenience only. Users are solely responsible for their own safety during trips. WeGang is not responsible for any accidents, injuries, or losses that may occur. GPS positions can be inaccurate; do not rely on WeGang alone for navigation or safety.'] },
+      { h: '6. Privacy', p: ['We respect your privacy. Please review our Privacy Policy for details about data collection and use.'], link: 'privacy' },
+      { h: '7. Prohibited Activities', p: [
+        'You agree not to misuse the App, including but not limited to:',
+        '• Impersonating others',
+        '• Posting spam or malicious content',
+        '• Tracking another person without their consent',
+        '• Violating any applicable laws',
+      ] },
+      { h: '8. Service', p: ['WeGang is provided “as is”. We may change, suspend or stop all or part of the service. Please keep backups of anything important. We do not promise that the service will be error-free or uninterrupted.'] },
+      { h: '9. Account Deletion & Termination', p: [
+        'You can delete your account at any time in the App (Settings → Account & backup → Delete account) or on the account deletion page of our website. Deleting it permanently removes your data from the cloud, including group trips you own, and cannot be undone.',
+        'We may suspend or close accounts that break these Terms or are used in a way that harms others.',
+      ] },
+      { h: '10. Paid Memberships & Payments', p: [
+        'Some features may require a paid membership (once offered). Prices and billing periods are shown before you confirm a purchase.',
+        'Subscriptions are billed through Google Play and renew automatically until you cancel in your Google Play subscription settings. Refunds follow Google Play’s policy.',
+        'We may change prices or what each plan includes, and will give reasonable notice.',
+      ] },
+      { h: '11. Market & Third-Party Sellers', p: [
+        'Market lists products and services from third-party sellers and partners. WeGang is not the seller and is not responsible for quality, delivery, warranty or disputes. A purchase is an agreement between you and the seller under the seller’s terms. Some links lead to external websites.',
+      ] },
+      { h: '12. Emergency Button & Alerts', p: [
+        'The emergency button sends an alert with your location to your trip members and the trip owner only. It is not an emergency service: it does not contact the police, ambulance or rescue services, and we cannot guarantee an alert is delivered or seen, because that depends on internet, GPS, battery and your device’s notification settings.',
+        'In an emergency, call the emergency services first, for example 191 (police) or 1669 (medical emergency), or the local emergency number.',
+      ] },
+      { h: '13. Changes to These Terms', p: ['We may update these Terms from time to time. For important changes we will tell you in the App or on our website. Continuing to use the App after that means you accept the updated Terms.'] },
+      { h: '14. Governing Law & Contact', p: ['These Terms are governed by the laws of Thailand. If you have questions about them, contact us using the details below.'] },
     ],
   },
 };
-
+const TERMS_UPDATED = '2027-01-02';
 export function Contact() {
   const { lang } = useI18n();
   return (
@@ -126,11 +192,12 @@ export function Terms() {
   return (
     <article className="panel legal">
       <h1>{d.title}</h1>
-      <p className="muted">{lang === 'th' ? `ปรับปรุงล่าสุด ${UPDATED}` : `Last updated ${UPDATED}`}</p>
+      <p className="muted">{lang === 'th' ? `ปรับปรุงล่าสุด ${TERMS_UPDATED}` : `Last updated ${TERMS_UPDATED}`}</p>
       {d.sections.map((s) => (
         <section key={s.h}>
           <h2>{s.h}</h2>
           {s.p.map((x) => <p key={x}>{x}</p>)}
+          {s.link === 'privacy' && <p><Link to="/privacy">{privacy[lang].title}</Link></p>}
         </section>
       ))}
       <Contact />

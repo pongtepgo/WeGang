@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui';
 import { useI18n } from '@/i18n';

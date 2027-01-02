@@ -25,6 +25,11 @@ type I18nValue = {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
+/** Current language, or Thai when used outside the provider (for example in an error screen). */
+export function useLang(): Lang {
+  return useContext(I18nContext)?.lang ?? 'th';
+}
+
 export function I18nProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
   const [preference, setPreferenceState] = useState<LangPreference>('system');
