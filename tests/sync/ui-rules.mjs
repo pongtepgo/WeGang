@@ -30,4 +30,12 @@ test('the trip menu is a sheet that can be closed (backdrop, Cancel row, Back bu
   const trip = readFileSync(join(SRC, 'app/trip/[id]/index.tsx'), 'utf8');
   assert.match(trip, /<ActionSheet visible=\{menuOpen\}/);
 });
+test('the trip screen scrolls as one list: the buttons above the timeline are its header, not a fixed block', () => {
+  const trip = readFileSync(join(SRC, 'app/trip/[id]/index.tsx'), 'utf8');
+  const list = trip.indexOf('<FlatList\n          ListHeaderComponent');
+  assert.ok(list > 0, 'the timeline list has a header');
+  assert.ok(trip.indexOf("styles.section}>{t('trip.timeline')}") > list, 'the timeline title is inside that header');
+  assert.ok(trip.indexOf('toggleRecording}') > list && trip.indexOf('toggleRecording}') < trip.indexOf('data={timeline}'), 'the record button scrolls with the list');
+  assert.equal((trip.match(/<FlatList/g) ?? []).length, 1, 'one vertical list only (nested lists cannot scroll on Android)');
+});
 console.log(`\n${passed} passed`);

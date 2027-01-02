@@ -467,7 +467,7 @@ export default function TripScreen() {
       />
       <MapView
         ref={mapRef}
-        style={{ height: Math.round(height * 0.38) }}
+        style={{ height: Math.round(height * 0.34) }}
         provider={PROVIDER_GOOGLE}
         initialRegion={{ latitude: 13.75, longitude: 100.5, latitudeDelta: 8, longitudeDelta: 8 }}
         showsUserLocation
@@ -554,6 +554,10 @@ export default function TripScreen() {
       </MapView>
 
       <View style={styles.panel}>
+        {/* Everything in the panel scrolls with the timeline, so a small screen still has room to browse places. */}
+        <FlatList
+          ListHeaderComponent={
+            <View style={styles.listHeader}>
         {trip.access_lost === 1 && (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>{t('group.accessLost')}</Text>
@@ -651,7 +655,9 @@ export default function TripScreen() {
         <Text style={styles.hint}>{t('trip.longPressHint')}</Text>
 
         <Text style={styles.section}>{t('trip.timeline')}</Text>
-        <FlatList
+            </View>
+          }
+          contentContainerStyle={styles.listContent}
           data={timeline}
           keyExtractor={(item) => item.key}
           ListEmptyComponent={<Text style={styles.empty}>{t('trip.timelineEmpty')}</Text>}
@@ -692,9 +698,10 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     marginTop: -12,
-    padding: 14,
-    gap: 10,
+    overflow: 'hidden',
   },
+  listHeader: { gap: 10 },
+  listContent: { padding: 14, paddingBottom: 48 },
   banner: { backgroundColor: '#fff4e6', borderRadius: radius.md, padding: 10 },
   bannerText: { color: '#a8590a', fontSize: 12 },
   membersRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
