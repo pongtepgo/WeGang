@@ -7,6 +7,7 @@ import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, useW
 import * as Location from 'expo-location';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useAuth } from '@/auth/AuthProvider';
+import { ActionSheet, type SheetAction } from '@/components/ActionSheet';
 import { Button, Stat } from '@/components/ui';
 import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, listPlanStops, listPois } from '@/db/repo';
 import type { Media, MediaKind, PlanStop, Poi, TrackPoint, Trip, TripMember } from '@/db/types';
@@ -433,20 +434,16 @@ export default function TripScreen() {
     router.push({ pathname: '/trip/[id]/members', params: { id: String(tripId) } });
   }
 
-  function openMenu() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuActions = (): SheetAction[] => {
     const lost = trip?.access_lost === 1;
     const leaving = trip?.owner_id != null;
-    Alert.alert(trip?.name ?? '', undefined, [
-      { text: t('trip.export'), onPress: exportGpx },
-      ...(lost ? [] : [{ text: t('trip.menu.members'), onPress: openMembers }]),
-      {
-        text: lost ? t('group.deleteLocalCopy') : leaving ? t('group.leave') : t('trip.delete'),
-        style: 'destructive' as const,
-        onPress: confirmDelete,
-      },
-      { text: t('common.cancel'), style: 'cancel' as const },
-    ]);
-  }
+    return [
+      { label: t('trip.export'), onPress: exportGpx },
+      ...(lost ? [] : [{ label: t('trip.menu.members'), onPress: openMembers }]),
+      { label: lost ? t('group.deleteLocalCopy') : leaving ? t('group.leave') : t('trip.delete'), onPress: confirmDelete, destructive: true },
+    ];
+  };
 
   if (!trip) {
     return <Text style={styles.loading}>{t('common.loading')}</Text>;
@@ -458,7 +455,7 @@ export default function TripScreen() {
         options={{
           title: trip.name,
           headerRight: () => (
-            <Pressable onPress={openMenu} hitSlop={12} accessibilityLabel={t('trip.export')}>
+            <Pressable onPress={() => setMenuOpen(true)} hitSlop={12} accessibilityLabel={t('trip.export')}>
               <Text style={styles.menu}>⋯</Text>
             </Pressable>
           ),
@@ -665,6 +662,7 @@ export default function TripScreen() {
           )}
         />
       </View>
+      <ActionSheet visible={menuOpen} title={trip.name} actions={menuActions()} onClose={() => setMenuOpen(false)} />
     </View>
   );
 }
