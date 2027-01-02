@@ -1,3 +1,4 @@
+import { parseOffsets } from '@/lib/reminders';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { File, Paths } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
@@ -227,10 +228,12 @@ async function release(db: SQLiteDatabase, table: 'trips' | 'pois' | 'media' | '
 
 const isRlsViolation = (e: { message?: string; code?: string }) => e.code === '42501' || /row-level security/i.test(e.message ?? '');
 
-const tripRow = (t: Pick<Trip, 'uuid' | 'name' | 'note' | 'created_at'>) => ({
+const tripRow = (t: Pick<Trip, 'uuid' | 'name' | 'note' | 'created_at' | 'depart_at' | 'remind_offsets'>) => ({
   id: t.uuid,
   name: t.name,
   note: t.note,
+  depart_at: t.depart_at ? iso(t.depart_at) : null,
+  remind_offsets: t.depart_at ? parseOffsets(t.remind_offsets) : [],
   created_at: iso(t.created_at),
   updated_at: new Date().toISOString(),
 });

@@ -25,9 +25,11 @@ psql_run < supabase/migrations/20270102000000_trip_plan.sql
 psql_run < supabase/migrations/20270103000000_poi_types.sql
 psql_run < supabase/migrations/20270104000000_poi_type_names.sql
 psql_run < supabase/migrations/20270105000000_profile_avatar.sql
+psql_run < supabase/migrations/20270106000000_trip_departure.sql
 node supabase/tests/rls.mjs
 node supabase/tests/live.mjs
 node supabase/tests/share.mjs
 node supabase/tests/plan.mjs
 node supabase/tests/poitypes.mjs
 node supabase/tests/avatar.mjs
+node supabase/tests/departure.mjs

@@ -20,6 +20,12 @@ export type Trip = SyncFields & {
   access_lost: number;
   /** Server time up to which other members' route points were pulled. */
   pulled_at: string | null;
+  /** Departure time (ms) or null. Set by the owner. */
+  depart_at: number | null;
+  /** Minutes before departure to remind, as "1440,60,10" (see src/lib/reminders.ts). Set by the owner. */
+  remind_offsets: string;
+  /** 1 = this phone does not remind for this trip (not synced). */
+  remind_muted: number;
 };
 
 /** Who added a row: null = me, otherwise the member's user id (32 hex characters). */

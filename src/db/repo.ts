@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { distanceOfSessions, groupBySession } from '@/lib/geo';
 import { deleteMediaFile, deleteTripMediaFolder } from '@/lib/media-files';
+import { serializeOffsets } from '@/lib/reminders';
 import { MAX_PLAN_STOPS, nextPosition, repack, swapPositions, validateStop } from '@/lib/plan';
 import { MAX_CUSTOM_TYPES, nextTypePosition, parseHidden, primaryTypeName, validateType, type BuiltinKey } from '@/lib/poi-types';
 import type { Media, MediaKind, PlanKind, PlanStop, Poi, PoiType, TrackPoint, Trip, TripMember, TripSummary } from './types';
@@ -48,18 +49,36 @@ export async function getTrip(db: SQLiteDatabase, id: number): Promise<Trip | nu
   return db.getFirstAsync<Trip>('SELECT * FROM trips WHERE id = ?', id);
 }
 
-export async function createTrip(db: SQLiteDatabase, name: string, note: string): Promise<number> {
+export type TripDeparture = { departAt: number | null; remindOffsets: number[] };
+export async function createTrip(db: SQLiteDatabase, name: string, note: string, departure?: TripDeparture): Promise<number> {
   const now = Date.now();
   const res = await db.runAsync(
-    `INSERT INTO trips (uuid, name, note, created_at, updated_at) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?)`,
+    `INSERT INTO trips (uuid, name, note, created_at, updated_at, depart_at, remind_offsets) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?)`,
     name,
     note,
     now,
-    now
+    now,
+    departure?.departAt ?? null,
+    departure?.departAt ? serializeOffsets(departure.remindOffsets) : ''
   );
   return res.lastInsertRowId;
 }
-
+/** Owner edits a trip: name, note, departure time and reminders. The trip is marked for upload. */
+export async function updateTrip(db: SQLiteDatabase, id: number, name: string, note: string, departure: TripDeparture) {
+  await db.runAsync(
+    'UPDATE trips SET name = ?, note = ?, depart_at = ?, remind_offsets = ?, updated_at = ?, dirty = 1 WHERE id = ?',
+    name,
+    note,
+    departure.departAt,
+    departure.departAt ? serializeOffsets(departure.remindOffsets) : '',
+    Date.now(),
+    id
+  );
+}
+/** This phone only: stop (or resume) reminding for a trip. Not synced. */
+export async function setRemindMuted(db: SQLiteDatabase, id: number, muted: boolean) {
+  await db.runAsync('UPDATE trips SET remind_muted = ? WHERE id = ?', muted ? 1 : 0, id);
+}
 export async function deleteTrip(db: SQLiteDatabase, id: number) {
   await db.withTransactionAsync(async () => {
     const trip = await db.getFirstAsync<{ uuid: string; on_server: number; owner_id: string | null }>(

@@ -361,6 +361,23 @@ export const en = {
   'avatar.denied': 'Allow access to your photos to choose a picture.',
   'me.signedOutName': 'Not signed in',
   'me.signedOutHint': 'Sign in to back up your trips and join group trips.',
+  'tripForm.editTitle': 'Edit trip',
+  'tripForm.save': 'Save',
+  'tripForm.depart': 'Departure date and time',
+  'tripForm.remind': 'Remind before departure',
+  'tripForm.remindHint': 'Each phone reminds on its own. Friends can turn it off on their phone.',
+  'remind.d': '{n} day',
+  'remind.h': '{n} h',
+  'remind.m': '{n} min',
+  'remind.body': 'Departure in {when}',
+  'remind.channel': 'Departure reminders',
+  'trip.menu.edit': 'Edit trip',
+  'depart.row': 'Departure {time}',
+  'depart.remindList': 'Remind: {list} before',
+  'depart.remindOn': 'Remind me on this phone',
+  'depart.noPermission': 'Allow notifications to get reminders.',
+  'depart.allow': 'Allow',
+  'depart.xiaomi': 'Xiaomi: turn on Autostart and set battery to "No restrictions" (see Settings) so reminders arrive on time.',
 } as const;
 
 export type StringKey = keyof typeof en;

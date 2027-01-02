@@ -5,11 +5,11 @@ import { files, File } from './stubs.mjs';
 import { Cloud } from './cloud.mjs';
 
 const R = (p) => import(new URL('../../src/' + p, import.meta.url).href);
-const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL, MIGRATION_V6_SQL } = await R('db/schema.ts');
+const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL, MIGRATION_V6_SQL, MIGRATION_V7_SQL } = await R('db/schema.ts');
 const repo = await R('db/repo.ts'); const engine = await R('sync/engine.ts'); const pull = await R('sync/pull.ts'); const restore = await R('sync/restore.ts'); const groups = await R('sync/groups.ts');
 
 class FakeDb {
-  constructor(upto = 6) { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); if (upto >= 2) this.db.exec(MIGRATION_V2_SQL); if (upto >= 3) this.db.exec(MIGRATION_V3_SQL); if (upto >= 4) this.db.exec(MIGRATION_V4_SQL); if (upto >= 5) this.db.exec(MIGRATION_V5_SQL); if (upto >= 6) this.db.exec(MIGRATION_V6_SQL); }
+  constructor(upto = 7) { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); if (upto >= 2) this.db.exec(MIGRATION_V2_SQL); if (upto >= 3) this.db.exec(MIGRATION_V3_SQL); if (upto >= 4) this.db.exec(MIGRATION_V4_SQL); if (upto >= 5) this.db.exec(MIGRATION_V5_SQL); if (upto >= 6) this.db.exec(MIGRATION_V6_SQL); if (upto >= 7) this.db.exec(MIGRATION_V7_SQL); }
   args(p) { return p.length === 1 && Array.isArray(p[0]) ? p[0] : p; }
   async execAsync(sql) { this.db.exec(sql); }
   async runAsync(sql, ...p) { const r = this.db.prepare(sql).run(...this.args(p)); return { lastInsertRowId: Number(r.lastInsertRowid), changes: r.changes }; }
@@ -43,7 +43,7 @@ async function aliceAndBob() {
 }
 
 await test('local migration v2 -> v3 keeps data and pending deletes', async () => {
-  const d = new FakeDb(2); await repo.createTrip(d, 'Old', ''); d.db.exec("INSERT INTO pending_deletes (kind, uuid, remote_path) VALUES ('media','abc','p/x.jpg'), ('trip','def',NULL)");
+  const d = new FakeDb(2); d.db.exec("INSERT INTO trips (uuid, name, note, created_at, updated_at) VALUES (lower(hex(randomblob(16))), 'Old', '', 1, 1)"); d.db.exec("INSERT INTO pending_deletes (kind, uuid, remote_path) VALUES ('media','abc','p/x.jpg'), ('trip','def',NULL)");
   d.db.exec(MIGRATION_V3_SQL);
   assert.equal((await d.getFirstAsync('SELECT owner_id, access_lost, pulled_at FROM trips')).owner_id, null);
   const pd = await d.getAllAsync('SELECT kind, uuid, remote_path FROM pending_deletes ORDER BY id'); assert.deepEqual(pd.map((r) => r.kind), ['media', 'trip']);
@@ -496,4 +496,30 @@ await test('type names: a name saved before names had two languages is sorted by
   assert.equal((await d.getFirstAsync("SELECT name_en FROM poi_types WHERE uuid = 'u1'")).name_en, 'Viewpoint', 'names that exist are not touched');
 });
 
+await test('departure: the owner sets a time and reminders; they reach the member; editing and clearing are followed', async () => {
+  const { cloud, da, db, t } = await aliceAndBob();
+  const dep = Date.UTC(2027, 0, 10, 2, 0);
+  await repo.updateTrip(da, t, 'Chiang Mai', 'north', { departAt: dep, remindOffsets: [10, 1440, 60, 60] });
+  const mine = await da.getFirstAsync('SELECT depart_at, remind_offsets, dirty FROM trips'); assert.equal(mine.depart_at, dep); assert.equal(mine.remind_offsets, '1440,60,10'); assert.equal(mine.dirty, 1);
+  await sync(da, cloud, A);
+  const server = [...cloud.trips.values()][0]; assert.equal(server.depart_at, '2027-01-10T02:00:00.000Z'); assert.deepEqual(server.remind_offsets, [1440, 60, 10]);
+  const r = await sync(db, cloud, B); assert.deepEqual(r.p.errors, []);
+  const got = await db.getFirstAsync('SELECT depart_at, remind_offsets, remind_muted FROM trips'); assert.equal(got.depart_at, dep); assert.equal(got.remind_offsets, '1440,60,10'); assert.equal(got.remind_muted, 0);
+  await repo.setRemindMuted(db, (await db.getFirstAsync('SELECT id FROM trips')).id, true);
+  await repo.updateTrip(da, t, 'Chiang Mai', 'north', { departAt: dep + 3600_000, remindOffsets: [30] }); await sync(da, cloud, A); await sync(db, cloud, B);
+  const later = await db.getFirstAsync('SELECT depart_at, remind_offsets, remind_muted FROM trips'); assert.equal(later.depart_at, dep + 3600_000); assert.equal(later.remind_offsets, '30'); assert.equal(later.remind_muted, 1, "Bob's own mute is kept");
+  await repo.updateTrip(da, t, 'Chiang Mai', 'north', { departAt: null, remindOffsets: [30] }); await sync(da, cloud, A); await sync(db, cloud, B);
+  const cleared = await db.getFirstAsync('SELECT depart_at, remind_offsets FROM trips'); assert.equal(cleared.depart_at, null); assert.equal(cleared.remind_offsets, '', 'reminders are dropped with the departure time');
+});
+await test('departure: a member cannot edit it; reinstalling brings it back for the owner and a member; the mute is not synced', async () => {
+  const { cloud, da, db, t } = await aliceAndBob();
+  const dep = Date.UTC(2027, 0, 10, 2, 0);
+  await repo.updateTrip(da, t, 'Chiang Mai', 'north', { departAt: dep, remindOffsets: [60] }); await sync(da, cloud, A); await sync(db, cloud, B);
+  const bt = (await db.getFirstAsync('SELECT id FROM trips')).id; await repo.setRemindMuted(db, bt, true); cloud.log.length = 0; await sync(db, cloud, B);
+  assert.equal(cloud.log.filter((l) => l[0] === 'upsert' && l[1] === 'trips').length, 0, 'a member never uploads the trip');
+  files.clear(); const ownerPhone = new FakeDb(); const ro = await restore.restoreFromCloud(ownerPhone, cloud.client(A), A); assert.deepEqual(ro.errors, []);
+  assert.deepEqual(await ownerPhone.getFirstAsync('SELECT depart_at, remind_offsets, remind_muted FROM trips'), { depart_at: dep, remind_offsets: '60', remind_muted: 0 });
+  files.clear(); const memberPhone = new FakeDb(); const rm = await restore.restoreFromCloud(memberPhone, cloud.client(B), B); assert.deepEqual(rm.errors, []);
+  assert.deepEqual(await memberPhone.getFirstAsync('SELECT depart_at, remind_offsets, remind_muted FROM trips'), { depart_at: dep, remind_offsets: '60', remind_muted: 0 });
+});
 console.log(`\n${passed} passed`);

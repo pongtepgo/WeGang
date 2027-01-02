@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 import { Text } from '@/components/Text';
 import * as Location from 'expo-location';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
@@ -11,7 +11,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { ActionSheet, type SheetAction } from '@/components/ActionSheet';
 import { Icon } from '@/components/Icon';
 import { Button, Stat } from '@/components/ui';
-import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, listPlanStops, listPoiTypes, listPois } from '@/db/repo';
+import { deleteTrip, getKv, getTrackPoints, getTrip, setRemindMuted, listMedia, listMembers, listPlanStops, listPoiTypes, listPois } from '@/db/repo';
 import type { Media, MediaKind, PlanStop, Poi, PoiType, TrackPoint, Trip, TripMember } from '@/db/types';
 import { useI18n } from '@/i18n';
 import { addMediaToTrip } from '@/lib/add-media';
@@ -19,6 +19,8 @@ import { requestBackgroundWithDisclosure } from '@/lib/disclosure';
 import { formatDateTime, formatDistance, formatDuration, formatTime } from '@/lib/format';
 import { distanceOfSessions, durationOfSessions, groupBySession } from '@/lib/geo';
 import { buildGpx, writeGpxFile } from '@/lib/gpx';
+import { hasNotificationPermission, offsetLabel, requestNotificationPermission, syncReminders } from '@/lib/notifications';
+import { parseOffsets } from '@/lib/reminders';
 import { buildMemberViews, normalizeUserId, viewFor } from '@/lib/members';
 import { resolveMediaUri } from '@/lib/media-files';
 import { supabase } from '@/lib/supabase';
@@ -120,6 +122,24 @@ export default function TripScreen() {
   );
   const isGroup = members.filter((m) => m.role !== 'former').length > 1 || trip?.owner_id != null;
   const isOwner = trip != null && trip.owner_id === null;
+  // Departure reminders: the schedule is made by syncReminders; here only the phone's own switch and permission.
+  const [notifAllowed, setNotifAllowed] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      hasNotificationPermission().then(setNotifAllowed, () => undefined);
+    }, [trip?.depart_at])
+  );
+  async function toggleRemind(on: boolean) {
+    if (!trip) return;
+    if (on && !(await hasNotificationPermission())) setNotifAllowed(await requestNotificationPermission(t));
+    await setRemindMuted(db, trip.id, !on);
+    await syncReminders(db, t).catch(() => undefined);
+    await load();
+  }
+  async function allowNotifications() {
+    setNotifAllowed(await requestNotificationPermission(t));
+    await syncReminders(db, t).catch(() => undefined);
+  }
   const authorName = (authorId: string | null) => viewFor(views, authorId, t('group.unknownMember')).name;
 
   const myId = normalizeUserId(user?.id);
@@ -445,6 +465,9 @@ export default function TripScreen() {
     const lost = trip?.access_lost === 1;
     const leaving = trip?.owner_id != null;
     return [
+      ...(isOwner && !lost
+        ? [{ label: t('trip.menu.edit'), onPress: () => router.push({ pathname: '/trip/new', params: { editId: String(tripId) } }) }]
+        : []),
       { label: t('trip.export'), onPress: exportGpx },
       ...(lost ? [] : [{ label: t('trip.menu.members'), onPress: openMembers }]),
       { label: lost ? t('group.deleteLocalCopy') : leaving ? t('group.leave') : t('trip.delete'), onPress: confirmDelete, destructive: true },
@@ -596,6 +619,40 @@ export default function TripScreen() {
             </Pressable>
           </View>
         )}
+        {trip.access_lost === 0 && trip.depart_at !== null && (
+          <View style={styles.departCard}>
+            <View style={styles.departTop}>
+              <Icon name="calendar-clock" size={20} color={colors.primary} />
+              <Text style={styles.departTitle}>{t('depart.row', { time: formatDateTime(trip.depart_at, lang) })}</Text>
+            </View>
+            {parseOffsets(trip.remind_offsets).length > 0 && trip.depart_at > Date.now() && (
+              <>
+                <Text style={styles.departSub}>
+                  {t('depart.remindList', { list: parseOffsets(trip.remind_offsets).map((m) => offsetLabel(m, t)).join(', ') })}
+                </Text>
+                <View style={styles.departTop}>
+                  <Icon name={trip.remind_muted ? 'bell-off' : 'bell'} size={18} color={colors.primary} />
+                  <Text style={styles.departSwitchLabel}>{t('depart.remindOn')}</Text>
+                  <Switch
+                    value={trip.remind_muted === 0}
+                    onValueChange={toggleRemind}
+                    trackColor={{ true: colors.accent, false: colors.border }}
+                    thumbColor={trip.remind_muted === 0 ? colors.primary : '#f4f4f4'}
+                  />
+                </View>
+                {trip.remind_muted === 0 && !notifAllowed && (
+                  <View style={styles.departTop}>
+                    <Text style={styles.departWarn}>{t('depart.noPermission')}</Text>
+                    <Pressable style={styles.inviteButton} onPress={allowNotifications} accessibilityRole="button">
+                      <Text style={styles.inviteLabel}>{t('depart.allow')}</Text>
+                    </Pressable>
+                  </View>
+                )}
+                <Text style={styles.departHint}>{t('depart.xiaomi')}</Text>
+              </>
+            )}
+          </View>
+        )}
         {trip.access_lost === 0 && (isOwner || plan.length > 0) && (
           <Pressable
             style={styles.planEntry}
@@ -726,6 +783,13 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: '600', color: colors.ink },
   poiPin: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
   poiPinEmoji: { fontSize: 16 },
+  departCard: { backgroundColor: colors.backgroundSoft, borderRadius: radius.md, padding: 12, gap: 8 },
+  departTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  departTitle: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.primary },
+  departSub: { fontSize: 13, color: colors.ink },
+  departSwitchLabel: { flex: 1, fontSize: 13, color: colors.ink },
+  departWarn: { flex: 1, fontSize: 12, color: colors.danger },
+  departHint: { fontSize: 11, color: colors.muted },
   planEntry: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.backgroundSoft, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 12 },
   planEntryTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.primary },
   planEntryText: { fontSize: 12, color: colors.ink, fontWeight: '500' },

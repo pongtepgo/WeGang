@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Trip } from '@/db/types';
+import { serializeOffsets } from '@/lib/reminders';
 import { ensureSyncOwner } from './engine';
 import {
   applyPlanStops,
@@ -16,6 +17,7 @@ import {
   insertPoints,
   isNetworkError,
   loadProfiles,
+  ms,
   normalizeUuid,
   removeVanishedOthers,
   writeMembers,
@@ -201,7 +203,14 @@ async function refreshTrip(
     await insertPoints(db, local.id, pointRows, me);
     summary.points += pointRows.length;
     if (local.owner_id !== null) {
-      await db.runAsync('UPDATE trips SET name = ?, note = ? WHERE id = ?', server.name, server.note ?? '', local.id);
+      await db.runAsync(
+        'UPDATE trips SET name = ?, note = ?, depart_at = ?, remind_offsets = ? WHERE id = ?',
+        server.name,
+        server.note ?? '',
+        server.depart_at ? ms(server.depart_at) : null,
+        serializeOffsets(server.remind_offsets ?? []),
+        local.id
+      );
     }
     if (watermark !== local.pulled_at) await db.runAsync('UPDATE trips SET pulled_at = ? WHERE id = ?', watermark, local.id);
     await writeMembers(db, local.id, server.id, memberData, authors);

@@ -46,5 +46,8 @@ export const ICON_GLYPHS = {
   'pencil': 0xe1f9,
   'clock': 0xe087,
   'circle-check': 0xe226,
+  'bell': 0xe059,
+  'bell-off': 0xe05a,
+  'calendar-clock': 0xe304,
 } as const;
 export type IconName = keyof typeof ICON_GLYPHS;

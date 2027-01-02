@@ -7,6 +7,7 @@ import { Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { AuthProvider } from '@/auth/AuthProvider';
+import { NotificationEffects } from '@/components/NotificationEffects';
 import { DB_NAME, migrateDb } from '@/db/schema';
 import { getKv } from '@/db/repo';
 import { I18nProvider, useI18n } from '@/i18n';
@@ -73,6 +74,7 @@ export default function RootLayout() {
         <AuthProvider>
           <SyncProvider>
             <StatusBar style="dark" />
+            <NotificationEffects />
             <RootStack />
           </SyncProvider>
         </AuthProvider>

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Directory, File, Paths } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Media } from '@/db/types';
+import { serializeOffsets } from '@/lib/reminders';
 import { STORAGE_BUCKET } from '@/lib/supabase';
 import { ensureSyncOwner } from './engine';
 import {
@@ -136,14 +137,16 @@ export async function restoreTrip(
 
   await db.withTransactionAsync(async () => {
     const result = await db.runAsync(
-      'INSERT INTO trips (uuid, name, note, created_at, updated_at, dirty, on_server, owner_id, pulled_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)',
+      'INSERT INTO trips (uuid, name, note, created_at, updated_at, dirty, on_server, owner_id, pulled_at, depart_at, remind_offsets) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)',
       normalizeUuid(trip.id),
       trip.name,
       trip.note ?? '',
       ms(trip.created_at),
       ms(trip.updated_at ?? trip.created_at),
       ownerLocal,
-      watermark
+      watermark,
+      trip.depart_at ? ms(trip.depart_at) : null,
+      serializeOffsets(trip.remind_offsets ?? [])
     );
     const localTripId = result.lastInsertRowId;
     await insertPois(db, localTripId, pois, me);
