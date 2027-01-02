@@ -37,12 +37,13 @@ export async function refreshExplore(db: SQLiteDatabase, client: SupabaseClient)
     .eq('published', true)
     .order('published_at', { ascending: false })
     .limit(200);
-  if (artErr) throw artErr;
+  // News must never take the useful places down with it (for example before its table exists): keep the old articles.
+  const previous = artErr ? ((await readExploreCache(db))?.articles ?? []) : [];
   const cache: ExploreCache = {
     fetchedAt: Date.now(),
     categories: (categories ?? []) as ExploreCategory[],
     places,
-    articles: (articles ?? []) as ExploreArticle[],
+    articles: artErr ? previous : ((articles ?? []) as ExploreArticle[]),
   };
   await setKv(db, KV_CACHE, JSON.stringify(cache));
   return cache;
