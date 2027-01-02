@@ -9,6 +9,7 @@ import * as Location from 'expo-location';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useAuth } from '@/auth/AuthProvider';
 import { ActionSheet, type SheetAction } from '@/components/ActionSheet';
+import { Icon } from '@/components/Icon';
 import { Button, Stat } from '@/components/ui';
 import { deleteTrip, getKv, getTrackPoints, getTrip, listMedia, listMembers, listPlanStops, listPoiTypes, listPois } from '@/db/repo';
 import type { Media, MediaKind, PlanStop, Poi, PoiType, TrackPoint, Trip, TripMember } from '@/db/types';
@@ -461,7 +462,7 @@ export default function TripScreen() {
           title: trip.name,
           headerRight: () => (
             <Pressable onPress={() => setMenuOpen(true)} hitSlop={12} accessibilityLabel={t('trip.export')}>
-              <Text style={styles.menu}>⋯</Text>
+              <Icon name="ellipsis" size={24} color={colors.primary} />
             </Pressable>
           ),
         }}
@@ -584,13 +585,14 @@ export default function TripScreen() {
                         <Text style={styles.chipText} numberOfLines={1}>
                           {v.name}
                         </Text>
-                        {visiblePositions.some((p) => p.userId === m.user_id) && <Text style={styles.chipLive}>📡</Text>}
+                        {visiblePositions.some((p) => p.userId === m.user_id) && <Icon name="radio-tower" size={12} color={colors.success} />}
                       </Pressable>
                     );
                   })}
             </ScrollView>
             <Pressable style={styles.inviteButton} onPress={openMembers} accessibilityRole="button">
-              <Text style={styles.inviteLabel}>{isGroup ? `👥 ${t('group.members')}` : `＋ ${t('group.share')}`}</Text>
+              <Icon name={isGroup ? 'users' : 'user-plus'} size={14} color={colors.primary} />
+              <Text style={styles.inviteLabel}>{isGroup ? t('group.members') : t('group.share')}</Text>
             </Pressable>
           </View>
         )}
@@ -600,17 +602,20 @@ export default function TripScreen() {
             onPress={() => router.push({ pathname: '/trip/[id]/plan', params: { id: String(tripId) } })}
             accessibilityRole="button"
           >
+            <Icon name="list-checks" size={20} color={colors.primary} />
             <Text style={styles.planEntryTitle}>{t('plan.entry')}</Text>
             <Text style={styles.planEntryText}>
               {plan.length > 0 ? t('plan.entryCount', { n: plan.length, done: planProgress(plan).done }) : t('plan.entryPlan')}
             </Text>
+            <Icon name="chevron-right" size={18} color={colors.muted} />
           </Pressable>
         )}
         {shareable && (
           <View style={styles.liveBar}>
+            {live?.tripUuid === trip.uuid && <Icon name="radio-tower" size={18} color={colors.success} />}
             <Text style={styles.liveText} numberOfLines={2}>
               {live?.tripUuid === trip.uuid
-                ? `📡 ${t('live.sharingHere', { time: formatTime(live.startedAt + LIVE_MAX_DURATION_MS, lang) })}${
+                ? `${t('live.sharingHere', { time: formatTime(live.startedAt + LIVE_MAX_DURATION_MS, lang) })}${
                     liveBackground ? '' : ` · ${t('live.foregroundOnly')}`
                   }`
                 : live
@@ -642,16 +647,17 @@ export default function TripScreen() {
         </View>
 
         <Button
-          label={recordingThisTrip ? `■ ${t('trip.stop')}` : `● ${t('trip.record')}`}
+          label={recordingThisTrip ? t('trip.stop') : t('trip.record')}
+          icon={recordingThisTrip ? 'square' : 'circle-dot'}
           variant={recordingThisTrip ? 'danger' : 'primary'}
           onPress={toggleRecording}
           loading={busy}
         />
 
         <View style={styles.actions}>
-          <Button label={`📍 ${t('trip.addPlace')}`} variant="secondary" onPress={addPlace} style={styles.action} />
-          <Button label={`📷 ${t('trip.addPhoto')}`} variant="secondary" onPress={() => addMedia('photo')} style={styles.action} />
-          <Button label={`🎬 ${t('trip.addVideo')}`} variant="secondary" onPress={() => addMedia('video')} style={styles.action} />
+          <Button label={t('trip.addPlace')} icon="map-pin" compact variant="secondary" onPress={addPlace} style={styles.action} />
+          <Button label={t('trip.addPhoto')} icon="image" compact variant="secondary" onPress={() => addMedia('photo')} style={styles.action} />
+          <Button label={t('trip.addVideo')} icon="video" compact variant="secondary" onPress={() => addMedia('video')} style={styles.action} />
         </View>
         <Text style={styles.hint}>{t('trip.longPressHint')}</Text>
 
@@ -668,7 +674,7 @@ export default function TripScreen() {
                 <Image source={{ uri: item.imageUri }} style={styles.thumb} contentFit="cover" />
               ) : (
                 <View style={[styles.thumb, styles.thumbIcon]}>
-                  <Text style={styles.thumbEmoji}>{item.kind === 'poi' ? '📍' : '🎬'}</Text>
+                  <Icon name={item.kind === 'poi' ? 'map-pin' : 'video'} size={22} color={colors.primary} />
                 </View>
               )}
               <View style={styles.rowText}>
@@ -692,13 +698,12 @@ export default function TripScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   loading: { padding: 24, color: colors.muted },
-  menu: { fontSize: 26, color: colors.ink, paddingHorizontal: 6, lineHeight: 28 },
   panel: {
     flex: 1,
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    marginTop: -12,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    marginTop: -16,
     overflow: 'hidden',
   },
   listHeader: { gap: 10 },
@@ -714,18 +719,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
-    backgroundColor: colors.background,
+    backgroundColor: colors.backgroundSoft,
     maxWidth: 140,
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  chipText: { fontSize: 12, fontWeight: '700', color: colors.ink },
-  chipLive: { fontSize: 10 },
+  chipText: { fontSize: 12, fontWeight: '600', color: colors.ink },
   poiPin: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
   poiPinEmoji: { fontSize: 16 },
-  planEntry: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: colors.surface, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
-  planEntryTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
-  planEntryText: { fontSize: 12, color: colors.primary, fontWeight: '700' },
-  liveBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: radius.md, padding: 8 },
+  planEntry: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.backgroundSoft, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 12 },
+  planEntryTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.primary },
+  planEntryText: { fontSize: 12, color: colors.ink, fontWeight: '500' },
+  liveBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.backgroundSoft, borderRadius: radius.md, padding: 10 },
   liveText: { flex: 1, fontSize: 12, color: colors.ink },
   liveButtons: { flexDirection: 'row', gap: 6 },
   liveStop: { color: colors.danger },
@@ -740,6 +744,9 @@ const styles = StyleSheet.create({
   },
   liveInitial: { fontSize: 13, fontWeight: '900' },
   inviteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     marginLeft: 'auto',
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -747,18 +754,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.primary,
   },
-  inviteLabel: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  inviteLabel: { fontSize: 12, fontWeight: '600', color: colors.primary },
   stats: { flexDirection: 'row' },
   actions: { flexDirection: 'row', gap: 8 },
   action: { flex: 1, paddingHorizontal: 4 },
   hint: { fontSize: 11, color: colors.muted, textAlign: 'center' },
-  section: { fontSize: 13, fontWeight: '800', color: colors.muted, textTransform: 'uppercase' },
+  section: { fontSize: 13, fontWeight: '700', color: colors.primary, textTransform: 'uppercase' },
   empty: { color: colors.muted, fontSize: 13, paddingVertical: 12, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
-  thumb: { width: 48, height: 48, borderRadius: radius.sm, backgroundColor: colors.background },
+  thumb: { width: 48, height: 48, borderRadius: radius.sm, backgroundColor: colors.backgroundSoft },
   thumbIcon: { alignItems: 'center', justifyContent: 'center' },
-  thumbEmoji: { fontSize: 22 },
   rowText: { flex: 1 },
-  rowTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  rowTitle: { fontSize: 15, fontWeight: '600', color: colors.primary },
   rowSub: { fontSize: 12, color: colors.muted, marginTop: 2 },
 });

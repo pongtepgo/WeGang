@@ -1,6 +1,8 @@
 import { ActivityIndicator, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Text } from '@/components/Text';
+import { Icon } from '@/components/Icon';
 import { colors, radius } from '@/theme';
+import type { IconName } from '@/theme/icon-glyphs';
 
 type ButtonProps = {
   label: string;
@@ -9,9 +11,13 @@ type ButtonProps = {
   disabled?: boolean;
   loading?: boolean;
   style?: ViewStyle;
+  /** Lucide icon shown before the label. */
+  icon?: IconName;
+  /** Smaller label, for rows of several buttons. */
+  compact?: boolean;
 };
 
-export function Button({ label, onPress, variant = 'primary', disabled, loading, style }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', disabled, loading, style, icon, compact }: ButtonProps) {
   const bg =
     variant === 'primary' ? colors.primary : variant === 'accent' ? colors.accent : variant === 'danger' ? colors.danger : variant === 'light' ? 'transparent' : colors.surface;
   const fg = variant === 'secondary' ? colors.primary : variant === 'light' ? '#fff' : variant === 'accent' ? colors.onAccent : '#fff';
@@ -28,7 +34,16 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
         style,
       ]}
     >
-      {loading ? <ActivityIndicator color={fg} /> : <Text style={[styles.buttonLabel, { color: fg }]}>{label}</Text>}
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <View style={styles.buttonContent}>
+          {icon && <Icon name={icon} size={compact ? 16 : 18} color={fg} />}
+          <Text style={[styles.buttonLabel, compact && styles.buttonLabelCompact, { color: fg }]} numberOfLines={1}>
+            {label}
+          </Text>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -56,6 +71,8 @@ const styles = StyleSheet.create({
   },
   buttonSecondary: { borderWidth: 1.5, borderColor: colors.primary },
   buttonLight: { borderWidth: 1.5, borderColor: '#fff' },
+  buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  buttonLabelCompact: { fontSize: 12 },
   buttonLabel: { fontSize: 15, fontWeight: '700' },
   card: {
     backgroundColor: colors.surface,

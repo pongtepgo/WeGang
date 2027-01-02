@@ -6,6 +6,7 @@ const NAMES = [
   'chevron-right', 'chevron-left', 'log-in', 'languages', 'cloud-upload', 'crown', 'trash-2', 'shield-check',
   'file-text', 'share-2', 'phone', 'navigation', 'info', 'circle-dot', 'hospital', 'wrench', 'fuel',
   'camera', 'shield-alert', 'sparkles', 'hammer', 'user-plus', 'check',
+  'ellipsis', 'square', 'circle', 'image', 'video', 'list-checks', 'radio-tower', 'download',
 ];
 const codes = JSON.parse(readFileSync(new URL('../node_modules/lucide-static/font/codepoints.json', import.meta.url), 'utf8'));
 const lines = NAMES.map((n) => {
