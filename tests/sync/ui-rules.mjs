@@ -38,4 +38,11 @@ test('the trip screen scrolls as one list: the buttons above the timeline are it
   assert.ok(trip.indexOf('toggleRecording}') > list && trip.indexOf('toggleRecording}') < trip.indexOf('data={timeline}'), 'the record button scrolls with the list');
   assert.equal((trip.match(/<FlatList/g) ?? []).length, 1, 'one vertical list only (nested lists cannot scroll on Android)');
 });
+test('calling 191 / 1669 always asks first: only EmergencyCallButtons opens tel: links, and it confirms before dialing', () => {
+  const bad = walk(SRC).filter((f) => !f.endsWith('components/EmergencyCallButtons.tsx') && /tel:/.test(readFileSync(f, 'utf8'))).map((f) => f.slice(SRC.length));
+  assert.deepEqual(bad, []);
+  const c = readFileSync(join(SRC, 'components/EmergencyCallButtons.tsx'), 'utf8');
+  assert.ok(c.indexOf('Alert.alert(') >= 0 && c.indexOf('Alert.alert(') < c.indexOf('tel:'), 'the dial happens inside the confirm');
+  assert.match(c, /common\.cancel/);
+});
 console.log(`\n${passed} passed`);

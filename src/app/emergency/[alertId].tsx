@@ -2,11 +2,12 @@ import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
+import { EmergencyCallButtons } from '@/components/EmergencyCallButtons';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { Button, Card } from '@/components/ui';
 import { useI18n } from '@/i18n';
-import { EMERGENCY_NUMBERS, mapsUrl, memberStatuses, type MemberStatus } from '@/lib/emergency';
+import { mapsUrl, memberStatuses, type MemberStatus } from '@/lib/emergency';
 import { ackEmergency, closeEmergency, fetchAlertDetail, type AlertDetail } from '@/lib/emergency-api';
 import { formatDateTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -108,10 +109,7 @@ export default function EmergencyDetailScreen() {
         ))}
       </Card>
       <Text style={styles.muted}>{t('emergency.notGuaranteed')}</Text>
-      <View style={styles.row}>
-        <Button label={t('emergency.call191')} icon="phone" variant="secondary" onPress={() => Linking.openURL(`tel:${EMERGENCY_NUMBERS.police}`)} style={styles.half} />
-        <Button label={t('emergency.call1669')} icon="phone" variant="secondary" onPress={() => Linking.openURL(`tel:${EMERGENCY_NUMBERS.medical}`)} style={styles.half} />
-      </View>
+      <EmergencyCallButtons />
     </ScrollView>
   );
 }
@@ -130,5 +128,4 @@ const styles = StyleSheet.create({
   member: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   memberText: { flex: 1 },
   memberName: { fontSize: 15, color: colors.ink },
-  half: { flex: 1, paddingHorizontal: 4 },
 });

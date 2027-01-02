@@ -29,12 +29,18 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
   const url = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretKey();
-  if (!url || !serviceKey) return json(500, { error: 'not_configured' });
+  if (!url || !serviceKey) {
+    console.error('send-emergency: missing SUPABASE_URL or service key');
+    return json(500, { error: 'not_configured' });
+  }
   // Who is calling: verified with the auth endpoint.
   const authHeader = req.headers.get('authorization') ?? '';
   if (!authHeader.startsWith('Bearer ')) return json(401, { error: 'not_authenticated' });
   const verify = await fetch(`${url}/auth/v1/user`, { headers: { authorization: authHeader, apikey: serviceKey } });
-  if (!verify.ok) return json(401, { error: 'not_authenticated' });
+  if (!verify.ok) {
+    console.error('send-emergency: auth check failed', verify.status);
+    return json(401, { error: 'not_authenticated' });
+  }
   const { id: userId } = (await verify.json()) as { id: string };
   let body: unknown;
   try {
@@ -48,7 +54,10 @@ Deno.serve(async (req) => {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   // The sender must be a member of this trip (the owner is a member too).
   const { data: members, error: memberErr } = await admin.from('trip_members').select('user_id').eq('trip_id', input.tripId);
-  if (memberErr) return json(500, { error: 'server_error' });
+  if (memberErr) {
+    console.error('send-emergency: members query failed', memberErr.code, memberErr.message);
+    return json(500, { error: 'server_error' });
+  }
   if (!members?.some((m) => m.user_id === userId)) return json(403, { error: 'not_a_member' });
   // Rate limit per sender.
   const since = new Date(Date.now() - RATE_WINDOW_MS).toISOString();
@@ -69,7 +78,10 @@ Deno.serve(async (req) => {
     })
     .select('id')
     .single();
-  if (insertErr || !alert) return json(500, { error: 'server_error' });
+  if (insertErr || !alert) {
+    console.error('send-emergency: insert failed', insertErr?.code, insertErr?.message, insertErr?.details);
+    return json(500, { error: 'server_error' });
+  }
   const [{ data: sender }, { data: trip }] = await Promise.all([
     admin.from('profiles').select('display_name').eq('id', userId).maybeSingle(),
     admin.from('trips').select('name').eq('id', input.tripId).maybeSingle(),
@@ -93,7 +105,8 @@ Deno.serve(async (req) => {
       accepted += result.accepted.length;
       failed += result.failed;
       gone.push(...result.gone);
-    } catch {
+    } catch (e) {
+      console.error('send-emergency: push request failed', String(e));
       failed += batch.length;
     }
   }

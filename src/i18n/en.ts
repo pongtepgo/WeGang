@@ -407,8 +407,8 @@ export const en = {
   'emergency.viewAlert': 'See who has acknowledged',
   'emergency.err.not_a_member': 'You are not a member of this trip.',
   'emergency.err.too_many': 'You sent several alerts a moment ago. Wait a few minutes, or call 191 / 1669.',
-  'emergency.err.offline': 'No connection, so the alert was NOT sent. Call 191 / 1669 now.',
-  'emergency.err.generic': 'The alert could not be sent. Call 191 / 1669 now.',
+  'emergency.err.offline': 'The alert could not be sent (no connection). Do you want to call 191/1669?',
+  'emergency.err.generic': 'The alert could not be sent. Do you want to call 191/1669?',
   'emergency.detail.title': 'Emergency alert',
   'emergency.from': '{name} needs help',
   'emergency.at': 'Sent {time}',
@@ -429,6 +429,12 @@ export const en = {
   'emergency.bannerOpen': 'Open',
   'emergency.loadFailed': 'Could not load the alert. Check your connection.',
   'emergency.needPush': 'Allow notifications to receive emergency alerts from your friends.',
+  'emergency.backToForm': 'Back to the emergency screen',
+  'emergency.name.police': 'the police',
+  'emergency.name.medical': 'medical emergency services',
+  'emergency.callConfirmTitle': 'Call {number}?',
+  'emergency.callConfirmBody': 'This opens your phone app to call {number} ({name}).',
+  'emergency.callConfirmYes': 'Call {number}',
 } as const;
 
 export type StringKey = keyof typeof en;

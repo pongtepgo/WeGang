@@ -2,13 +2,14 @@ import * as Location from 'expo-location';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Vibration, View } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Vibration, View } from 'react-native';
+import { EmergencyCallButtons } from '@/components/EmergencyCallButtons';
 import { Icon } from '@/components/Icon';
 import { Text, TextInput } from '@/components/Text';
 import { Button } from '@/components/ui';
 import { getTrip } from '@/db/repo';
 import { useI18n } from '@/i18n';
-import { COUNTDOWN_SECONDS, dashUuid, EMERGENCY_KINDS, EMERGENCY_NUMBERS, HOLD_MS, MESSAGE_MAX, type EmergencyKind } from '@/lib/emergency';
+import { COUNTDOWN_SECONDS, dashUuid, EMERGENCY_KINDS, HOLD_MS, MESSAGE_MAX, type EmergencyKind } from '@/lib/emergency';
 import { SendFailure, sendEmergency, type SendResult } from '@/lib/emergency-api';
 import { supabase } from '@/lib/supabase';
 import { colors, radius } from '@/theme';
@@ -105,14 +106,7 @@ export default function EmergencySendScreen() {
     holding.current?.stop();
     progress.setValue(0);
   }
-  const call = (number: string) => Linking.openURL(`tel:${number}`);
-
-  const callButtons = (
-    <View style={styles.callRow}>
-      <Button label={t('emergency.call191')} icon="phone" variant="secondary" onPress={() => call(EMERGENCY_NUMBERS.police)} style={styles.callButton} />
-      <Button label={t('emergency.call1669')} icon="phone" variant="secondary" onPress={() => call(EMERGENCY_NUMBERS.medical)} style={styles.callButton} />
-    </View>
-  );
+  const callButtons = <EmergencyCallButtons />;
 
   if (phase === 'done' && result) {
     return (
@@ -139,7 +133,7 @@ export default function EmergencySendScreen() {
         </View>
         <Text style={styles.warn}>{t(`emergency.err.${errorKey}` as 'emergency.err.generic')}</Text>
         {callButtons}
-        <Button label={t('emergency.holdToSend')} variant="danger" onPress={() => setPhase('form')} />
+        <Button label={t('emergency.backToForm')} variant="danger" onPress={() => setPhase('form')} />
       </ScrollView>
     );
   }
@@ -197,8 +191,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   notice: { flexDirection: 'row', gap: 10, backgroundColor: '#fdecea', borderRadius: radius.md, padding: 12 },
   noticeText: { flex: 1, fontSize: 13, lineHeight: 20, color: colors.ink },
-  callRow: { flexDirection: 'row', gap: 8 },
-  callButton: { flex: 1, paddingHorizontal: 4 },
   label: { fontSize: 13, fontWeight: '600', color: colors.primary, marginTop: 6 },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   kind: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.surface },
