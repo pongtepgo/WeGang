@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "696792694176",
+    "project_id": "wegang-1e629",
+    "storage_bucket": "wegang-1e629.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:696792694176:android:86697d3e867411fa06b8c5",
+        "android_client_info": {
+          "package_name": "com.pongtepgo.wegang"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDg97tH7Z-tvsS_GJxbnDi2UmTSeeNlktk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

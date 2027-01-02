@@ -18,6 +18,8 @@ import { addMediaToTrip } from '@/lib/add-media';
 import { requestBackgroundWithDisclosure } from '@/lib/disclosure';
 import { formatDateTime, formatDistance, formatDuration, formatTime } from '@/lib/format';
 import { distanceOfSessions, durationOfSessions, groupBySession } from '@/lib/geo';
+import { dashUuid, isActive, type AlertRow } from '@/lib/emergency';
+import { fetchActiveAlerts } from '@/lib/emergency-api';
 import { buildGpx, writeGpxFile } from '@/lib/gpx';
 import { hasNotificationPermission, offsetLabel, requestNotificationPermission, syncReminders } from '@/lib/notifications';
 import { parseOffsets } from '@/lib/reminders';
@@ -140,6 +142,26 @@ export default function TripScreen() {
     setNotifAllowed(await requestNotificationPermission(t));
     await syncReminders(db, t).catch(() => undefined);
   }
+  // Open emergency alerts of this group trip (for someone who missed the push). Needs the internet; quiet when offline.
+  const [alerts, setAlerts] = useState<AlertRow[]>([]);
+  const tripUuidForAlerts = trip && trip.access_lost === 0 ? dashUuid(trip.uuid) : null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!supabase || !user || !tripUuidForAlerts) return;
+      let active = true;
+      const poll = () =>
+        fetchActiveAlerts(supabase!, tripUuidForAlerts).then(
+          (rows) => active && setAlerts(rows.filter((a) => isActive(a, Date.now()))),
+          () => undefined
+        );
+      void poll();
+      const timer = setInterval(poll, 20000);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
+    }, [tripUuidForAlerts, user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const authorName = (authorId: string | null) => viewFor(views, authorId, t('group.unknownMember')).name;
 
   const myId = normalizeUserId(user?.id);
@@ -619,6 +641,30 @@ export default function TripScreen() {
             </Pressable>
           </View>
         )}
+        {alerts.slice(0, 2).map((a) => {
+          const mine = normalizeUserId(a.sender_id) === normalizeUserId(user?.id);
+          const name = mine ? '' : viewFor(views, normalizeUserId(a.sender_id), t('group.unknownMember')).name;
+          return (
+            <Pressable
+              key={a.id}
+              style={styles.alertBanner}
+              onPress={() => router.push({ pathname: '/emergency/[alertId]', params: { alertId: a.id } })}
+              accessibilityRole="button"
+            >
+              <Icon name="siren" size={22} color="#fff" />
+              <Text style={styles.alertText}>{mine ? t('emergency.bannerMine') : t('emergency.banner', { name })}</Text>
+              <Text style={styles.alertOpen}>{t('emergency.bannerOpen')}</Text>
+            </Pressable>
+          );
+        })}
+        {isGroup && trip.access_lost === 0 && !notifAllowed && (
+          <View style={styles.departCard}>
+            <Text style={styles.departWarn}>{t('emergency.needPush')}</Text>
+            <Pressable style={styles.inviteButton} onPress={allowNotifications} accessibilityRole="button">
+              <Text style={styles.inviteLabel}>{t('depart.allow')}</Text>
+            </Pressable>
+          </View>
+        )}
         {trip.access_lost === 0 && trip.depart_at !== null && (
           <View style={styles.departCard}>
             <View style={styles.departTop}>
@@ -716,6 +762,14 @@ export default function TripScreen() {
           <Button label={t('trip.addPhoto')} icon="image" compact variant="secondary" onPress={() => addMedia('photo')} style={styles.action} />
           <Button label={t('trip.addVideo')} icon="video" compact variant="secondary" onPress={() => addMedia('video')} style={styles.action} />
         </View>
+        {isGroup && trip.access_lost === 0 && supabase && user && (
+          <Button
+            label={t('emergency.button')}
+            icon="siren"
+            variant="danger"
+            onPress={() => router.push({ pathname: '/emergency/send', params: { tripId: String(tripId) } })}
+          />
+        )}
         <Text style={styles.hint}>{t('trip.longPressHint')}</Text>
 
         <Text style={styles.section}>{t('trip.timeline')}</Text>
@@ -783,6 +837,9 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: '600', color: colors.ink },
   poiPin: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
   poiPinEmoji: { fontSize: 16 },
+  alertBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.danger, borderRadius: radius.md, padding: 12 },
+  alertText: { flex: 1, color: '#fff', fontSize: 14, fontWeight: '600' },
+  alertOpen: { color: '#fff', fontSize: 13, textDecorationLine: 'underline' },
   departCard: { backgroundColor: colors.backgroundSoft, borderRadius: radius.md, padding: 12, gap: 8 },
   departTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   departTitle: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.primary },

@@ -42,3 +42,7 @@ yarn-error.*
 
 # local env (keep .env.example)
 .env
+
+# Firebase service account keys are secrets: upload them to expo.dev, never commit them
+*-firebase-adminsdk-*.json
+service-account*.json

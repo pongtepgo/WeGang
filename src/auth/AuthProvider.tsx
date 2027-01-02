@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
+import { unregisterPushToken } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { stopSharing } from '@/live/sharing';
 
@@ -76,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const deleteAccount = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
     if (!supabase) return { ok: false, message: 'not_configured' };
     await stopSharing({ optOut: false }).catch(() => undefined);
+    await unregisterPushToken(supabase);
     const clientUrl = (supabase as unknown as { supabaseUrl: string }).supabaseUrl;
     const clientKey = (supabase as unknown as { supabaseKey: string }).supabaseKey;
     // Try getSession first; if the token is about to expire, refreshSession will renew it.
@@ -104,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await stopSharing({ optOut: false }).catch(() => undefined);
+    await unregisterPushToken(supabase);
     await supabase.auth.signOut();
   }, []);
 

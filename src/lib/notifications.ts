@@ -5,6 +5,7 @@ import type { StringKey } from '@/i18n/en';
 import { isReminderId, offsetParts, parseOffsets, plannedReminders, reminderId } from './reminders';
 
 export const REMINDER_CHANNEL = 'reminders';
+export const EMERGENCY_CHANNEL = 'emergency';
 
 // Show notifications that arrive while the app is open, too.
 Notifications.setNotificationHandler({
@@ -26,6 +27,26 @@ async function ensureChannel(t: T) {
   });
 }
 
+/** Loud, high-importance channel for emergency alerts (the push messages name it). */
+export async function ensureEmergencyChannel(t: T) {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(EMERGENCY_CHANNEL, {
+    name: t('emergency.channel'),
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 500, 250, 500, 250, 500],
+    lightColor: '#d32f2f',
+    sound: 'default',
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
+}
+
+const grantedListeners = new Set<() => void>();
+/** Called when the person has just allowed notifications (so the phone can register for alerts). */
+export function onNotificationsGranted(listener: () => void): () => void {
+  grantedListeners.add(listener);
+  return () => grantedListeners.delete(listener);
+}
+
 export async function hasNotificationPermission(): Promise<boolean> {
   return (await Notifications.getPermissionsAsync()).granted;
 }
@@ -33,9 +54,12 @@ export async function hasNotificationPermission(): Promise<boolean> {
 /** Asks the system (Android 13 and later show a prompt). Returns whether notifications are allowed. */
 export async function requestNotificationPermission(t: T): Promise<boolean> {
   await ensureChannel(t); // the prompt only appears once a channel exists
+  await ensureEmergencyChannel(t);
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return true;
-  return (await Notifications.requestPermissionsAsync()).granted;
+  const granted = (await Notifications.requestPermissionsAsync()).granted;
+  if (granted) grantedListeners.forEach((l) => l());
+  return granted;
 }
 
 type TripRow = { uuid: string; name: string; depart_at: number | null; remind_offsets: string; remind_muted: number; access_lost: number };

@@ -4,7 +4,7 @@ import { Link } from '../lib/router';
 // Plain-language privacy policy and terms, required by Google to publish the sign-in screen.
 // Keep in sync with what the app actually does (docs/functional-spec.md).
 const CONTACT = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined) || '';
-const UPDATED = '2026-12-28';
+const UPDATED = '2027-01-02';
 
 type Section = { h: string; p: string[] };
 
@@ -20,6 +20,8 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
         'การค้นหาสถานที่: ข้อความที่คุณพิมพ์ค้นหาถูกส่งผ่านเซิร์ฟเวอร์ของเราไปยัง Google Places เพื่อหาพิกัด และตำแหน่งแผนที่ที่คุณกำลังดูอยู่ใช้ช่วยจัดอันดับผลลัพธ์ เราไม่เก็บข้อความที่ค้นหา เก็บเพียงจำนวนครั้งต่อวันเพื่อจำกัดโควตา',
         'ตำแหน่งขณะปิดแอป: ถ้าคุณอนุญาตตำแหน่งแบบ "ตลอดเวลา" แอปบันทึกเส้นทางและแชร์ตำแหน่งสดต่อได้แม้ปิดแอปหรือปิดหน้าจอ เฉพาะตอนที่คุณกดเริ่มบันทึกเส้นทางหรือเปิดแชร์ตำแหน่ง ระหว่างนั้นมีการแจ้งเตือนค้างบนเครื่อง และปิดได้ทุกเมื่อ ถอนสิทธิ์ได้ในการตั้งค่าระบบ แอปยังใช้งานได้ตอนเปิดแอปอยู่',
         'ตำแหน่งสด: เฉพาะตอนที่คุณเปิดแชร์ในทริปกลุ่ม ระบบเก็บเฉพาะตำแหน่งล่าสุด (เขียนทับทุก 30 วินาที ไม่เก็บประวัติ) หยุดเองหลัง 12 ชั่วโมง และถูกลบเมื่อคุณกด "ไม่แชร์" หรือออกจากทริป',
+        'การแจ้งเตือน: แอปเก็บรหัสอุปกรณ์สำหรับการแจ้งเตือน (push token) ของเครื่องที่คุณเข้าสู่ระบบ เพื่อส่งแจ้งเหตุฉุกเฉินจากเพื่อนในทริป ลบออกเมื่อคุณออกจากระบบหรือลบบัญชี การเตือนก่อนออกเดินทางทำงานในเครื่องของคุณเอง ไม่ผ่านเซิร์ฟเวอร์',
+        'ปุ่มฉุกเฉิน: เมื่อคุณกดส่ง ระบบเก็บการแจ้งเหตุ (ประเภท ข้อความสั้น ๆ ที่คุณพิมพ์ ตำแหน่ง ณ ตอนนั้น เวลา) และรายชื่อผู้รับทราบ สมาชิกในทริปเดียวกันเห็นได้ ส่งการแจ้งเตือนผ่าน Expo Push Service และ Google Firebase Cloud Messaging ซึ่งเห็นเนื้อหาการแจ้งเตือนเพื่อส่งถึงเครื่องผู้รับ ปุ่มนี้ไม่ได้แจ้งตำรวจหรือหน่วยกู้ภัย',
         'ข้อมูลส่วนใหญ่อยู่ในเครื่องของคุณ และถูกสำรองขึ้นคลาวด์เมื่อคุณเข้าสู่ระบบเท่านั้น',
       ] },
       { h: 'ใครเห็นข้อมูลของคุณ', p: [
@@ -29,7 +31,7 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
         'เราไม่ขาย ไม่ให้เช่า และไม่ใช้ข้อมูลของคุณเพื่อโฆษณา',
       ] },
       { h: 'ผู้ให้บริการที่เกี่ยวข้อง', p: [
-        'Supabase (ฐานข้อมูลและที่เก็บไฟล์ ภูมิภาคสิงคโปร์), Google (เข้าสู่ระบบ แผนที่ และค้นหาสถานที่), Cloudflare (โฮสต์เว็บไซต์), Expo (ส่งอัปเดตแอป) ผู้ให้บริการเหล่านี้ประมวลผลข้อมูลตามนโยบายของแต่ละราย',
+        'Supabase (ฐานข้อมูลและที่เก็บไฟล์ ภูมิภาคสิงคโปร์), Google (เข้าสู่ระบบ แผนที่ ค้นหาสถานที่ และ Firebase Cloud Messaging สำหรับการแจ้งเตือน), Cloudflare (โฮสต์เว็บไซต์), Expo (ส่งอัปเดตแอปและบริการแจ้งเตือน) ผู้ให้บริการเหล่านี้ประมวลผลข้อมูลตามนโยบายของแต่ละราย',
       ] },
       { h: 'การลบข้อมูล', p: [
         'ลบทริปในแอปแล้ว ข้อมูลทริปและไฟล์ของคุณบนคลาวด์จะถูกลบในการซิงก์ครั้งถัดไป การออกจากทริปกลุ่มจะลบคุณออกจากรายชื่อสมาชิก แต่สิ่งที่คุณเพิ่มไว้ยังอยู่ในทริปนั้นจนกว่าเจ้าของจะลบทริป',
@@ -49,6 +51,8 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
         'Place search: the text you type is sent through our server to Google Places to find coordinates, and the map area you are viewing helps rank the results. We do not store what you search for, only a count per day to limit the quota.',
         'Location when the app is closed: if you allow location "all the time", the app can keep recording your route and sharing your live location when the app is closed or the screen is off, only after you start recording or turn on sharing. A notification stays visible meanwhile, you can stop at any time, and you can withdraw the permission in the system settings. The app still works while it is open.',
         'Live location: only while you share it in a group trip. Only your latest position is stored (overwritten every 30 seconds, no history); sharing stops by itself after 12 hours and the position is deleted when you stop sharing or leave the trip.',
+        'Notifications: the app stores your phone’s notification token (push token) while you are signed in, so friends in a trip can reach you with an emergency alert. It is removed when you sign out or delete your account. Departure reminders run on your own phone, not through our server.',
+        'Emergency button: when you send an alert we store it (the kind, the short note you type, your position at that moment, the time) and who acknowledged it. Members of the same trip can see it. The notification is delivered through the Expo Push Service and Google Firebase Cloud Messaging, which see the notification text in order to deliver it. The button does not contact the police or rescue services.',
         'Most data stays on your phone and is backed up to the cloud only when you are signed in.',
       ] },
       { h: 'Who can see your data', p: [
@@ -58,7 +62,7 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
         'We do not sell or rent your data or use it for advertising.',
       ] },
       { h: 'Service providers', p: [
-        'Supabase (database and file storage, Singapore region), Google (sign-in, maps and place search), Cloudflare (website hosting) and Expo (app updates) process data under their own policies.',
+        'Supabase (database and file storage, Singapore region), Google (sign-in, maps, place search and Firebase Cloud Messaging for notifications), Cloudflare (website hosting) and Expo (app updates and the notification service) process data under their own policies.',
       ] },
       { h: 'Deleting your data', p: [
         'Deleting a trip in the app deletes its data and your files from the cloud at the next sync. Leaving a group trip removes you from its members; what you added stays in that trip until its owner deletes it.',
