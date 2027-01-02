@@ -88,16 +88,23 @@ export async function loadMemberTrip(
   const former = [...new Set([...pois, ...media, ...points].map((r) => hex(String(r.user_id))))].filter((id) => !ids.includes(id)).sort();
   const everyone = [...ids, ...former];
   const { data: profiles } = everyone.length
-    ? await client.from('profiles').select('id,display_name,avatar_url').in('id', everyone)
+    ? await client.from('profiles').select('id,display_name,avatar_url,avatar_path').in('id', everyone)
     : { data: [] as Row[] };
   const profileOf = new Map((profiles ?? []).map((p) => [hex(String(p.id)), p]));
+  // Uploaded pictures win over Google pictures; trip members may read them (short-lived signed links).
+  const avatarPaths = (profiles ?? []).map((p) => p.avatar_path as string | null).filter((x): x is string => !!x);
+  const signedOf = new Map<string, string>();
+  if (avatarPaths.length) {
+    const { data: signed } = await client.storage.from('avatars').createSignedUrls(avatarPaths, 3600);
+    for (const row of signed ?? []) if (row.path && row.signedUrl) signedOf.set(row.path, row.signedUrl);
+  }
   const me = hex(myId);
   const people: Person[] = everyone.map((id, i) => {
     const p = profileOf.get(id);
     return {
       key: id,
       name: id === me ? labels.you : (p?.display_name as string) || labels.unknown,
-      avatarUrl: (p?.avatar_url as string | null) ?? null,
+      avatarUrl: (p?.avatar_path ? signedOf.get(p.avatar_path as string) : undefined) ?? ((p?.avatar_url as string | null) || null),
       color: colorAt(i),
       member: i < ids.length,
       me: id === me,

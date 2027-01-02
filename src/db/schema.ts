@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { splitLegacyName } from '@/lib/poi-types';
 
 export const DB_NAME = 'wegang.db';
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 
 export const MIGRATION_V1_SQL = `
   CREATE TABLE IF NOT EXISTS kv (
@@ -218,6 +218,10 @@ export const MIGRATION_V7_SQL = `
   ALTER TABLE trips ADD COLUMN remind_offsets TEXT NOT NULL DEFAULT '';
   ALTER TABLE trips ADD COLUMN remind_muted INTEGER NOT NULL DEFAULT 0;
 `;
+/** v8: a member's uploaded profile picture (path in the private avatars bucket; shown to trip friends). */
+export const MIGRATION_V8_SQL = `
+  ALTER TABLE trip_members_local ADD COLUMN avatar_path TEXT;
+`;
 /** Thai letters make an older name the Thai name, anything else the English name (the server does the same). */
 export async function backfillTypeNames(db: { getAllAsync: SQLiteDatabase['getAllAsync']; runAsync: SQLiteDatabase['runAsync'] }) {
   const rows = await db.getAllAsync<{ id: number; name: string }>('SELECT id, name FROM poi_types WHERE name_th IS NULL AND name_en IS NULL');
@@ -245,6 +249,7 @@ export async function migrateDb(db: SQLiteDatabase) {
       await backfillTypeNames(txn);
     }
     if (current < 7) await txn.execAsync(MIGRATION_V7_SQL);
+    if (current < 8) await txn.execAsync(MIGRATION_V8_SQL);
     await txn.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
   });
 }

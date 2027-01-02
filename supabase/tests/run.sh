@@ -30,6 +30,7 @@ psql_run < supabase/migrations/20270107000000_emergency.sql
 psql_run < supabase/migrations/20270108000000_emergency_service_grants.sql
 psql_run < supabase/migrations/20270109000000_admin_explore_places.sql
 psql_run < supabase/migrations/20270110000000_explore_news.sql
+psql_run < supabase/migrations/20270111000000_avatar_shared.sql
 node supabase/tests/rls.mjs
 node supabase/tests/live.mjs
 node supabase/tests/share.mjs
@@ -41,3 +42,4 @@ node supabase/tests/emergency.mjs
 node supabase/tests/emergency_service.mjs
 node supabase/tests/admin_explore.mjs
 node supabase/tests/news.mjs
+node supabase/tests/avatar_shared.mjs

@@ -14,7 +14,8 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
     intro: 'WeGang เป็นแอปบันทึกการเดินทางสำหรับตัวคุณและเพื่อน เอกสารนี้อธิบายว่าเราเก็บข้อมูลอะไร ใช้ทำอะไร และคุณควบคุมได้อย่างไร',
     sections: [
       { h: 'ข้อมูลที่เก็บ', p: [
-        'บัญชี Google: ชื่อ อีเมล และรูปโปรไฟล์ ใช้เพื่อเข้าสู่ระบบและแสดงชื่อของคุณให้สมาชิกในทริปเดียวกันเห็น เราไม่ได้รับรหัสผ่านของคุณ',
+        'บัญชี Google: ชื่อ อีเมล และรูปโปรไฟล์ ใช้เพื่อเข้าสู่ระบบและแสดงชื่อและรูปของคุณให้สมาชิกในทริปเดียวกันเห็น เราไม่ได้รับรหัสผ่านของคุณ',
+        'รูปโปรไฟล์ที่คุณอัปโหลดเอง: เก็บในที่เก็บไฟล์ส่วนตัว เห็นได้เฉพาะคุณและคนที่อยู่ในทริปเดียวกับคุณ ลบได้ในแอป (แท็บ "ฉัน")',
         'ข้อมูลทริป: ชื่อทริป เส้นทาง GPS ที่คุณบันทึก สถานที่ รูปและวิดีโอที่คุณเพิ่ม พร้อมพิกัดและเวลา',
         'แผนการเดินทาง: จุดที่เจ้าของทริปวางแผนไว้ (ชื่อ ชนิด พิกัด เวลาที่วางแผน) และการทำเครื่องหมายว่าถึงแล้ว พร้อมชื่อผู้ทำเครื่องหมาย',
         'การค้นหาสถานที่: ข้อความที่คุณพิมพ์ค้นหาถูกส่งผ่านเซิร์ฟเวอร์ของเราไปยัง Google Places เพื่อหาพิกัด และตำแหน่งแผนที่ที่คุณกำลังดูอยู่ใช้ช่วยจัดอันดับผลลัพธ์ เราไม่เก็บข้อความที่ค้นหา เก็บเพียงจำนวนครั้งต่อวันเพื่อจำกัดโควตา',
@@ -45,7 +46,8 @@ const privacy: Record<'th' | 'en', { title: string; intro: string; sections: Sec
     intro: 'WeGang is a travel journal app for you and your friends. This page explains what we collect, why, and how you stay in control.',
     sections: [
       { h: 'What we collect', p: [
-        'Google account: your name, email address and profile picture, used to sign you in and to show your name to members of the same trip. We never receive your password.',
+        'Google account: your name, email address and profile picture, used to sign you in and to show your name and picture to members of the same trip. We never receive your password.',
+        'A profile picture you upload: kept in private storage, visible only to you and people in a trip with you. You can remove it in the app (the "Me" tab).',
         'Trip data: trip names, GPS routes you record, places, and the photos and videos you add, with their coordinates and times.',
         'Trip plans: the stops the trip owner plans (name, type, coordinates, planned time) and who ticked a stop as reached, and when.',
         'Place search: the text you type is sent through our server to Google Places to find coordinates, and the map area you are viewing helps rank the results. We do not store what you search for, only a count per day to limit the quota.',

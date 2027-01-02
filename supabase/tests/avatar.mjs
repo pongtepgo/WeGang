@@ -6,8 +6,9 @@ test('avatar: a person uploads, sees, replaces and deletes a file in their own f
   assert.ok(put(A, `${A}/avatar.jpg`).ok);
   assert.ok(!put(A, `${B}/avatar.jpg`).ok, 'cannot write into another folder');
   assert.ok(put(B, `${B}/avatar.jpg`).ok);
-  assert.equal(count(A, `select * from storage.objects where bucket_id = 'avatars'`), 1);
-  assert.equal(count(B, `select * from storage.objects where bucket_id = 'avatars'`), 1);
+  // Each sees their own file. (A and B also share a trip, so since 20270111 they see each other's too; see avatar_shared.mjs.)
+  assert.equal(count(A, `select * from storage.objects where bucket_id = 'avatars' and name = '${A}/avatar.jpg'`), 1);
+  assert.equal(count(B, `select * from storage.objects where bucket_id = 'avatars' and name = '${B}/avatar.jpg'`), 1);
   const anon = run('anon', `select count(*) from storage.objects where bucket_id = 'avatars'`); assert.ok(!anon.ok || anon.out === '0');
   assert.equal(affected(A, `update storage.objects set name = name where bucket_id = 'avatars' and name = '${A}/avatar.jpg'`), 1);
   assert.equal(affected(B, `update storage.objects set name = name where bucket_id = 'avatars' and name = '${A}/avatar.jpg'`), 0);

@@ -53,7 +53,7 @@ export type MemberData = { members: Row[]; profiles: Map<string, Row> };
 export async function loadProfiles(client: SupabaseClient, userIds: string[], into: Map<string, Row>) {
   const missing = [...new Set(userIds.map(normalizeUuid))].filter((id) => !into.has(id));
   for (let i = 0; i < missing.length; i += 100) {
-    const { data, error } = await client.from('profiles').select('id,display_name,avatar_url').in('id', missing.slice(i, i + 100));
+    const { data, error } = await client.from('profiles').select('id,display_name,avatar_url,avatar_path').in('id', missing.slice(i, i + 100));
     if (error) throw error;
     for (const p of data ?? []) into.set(normalizeUuid(p.id), p);
   }
@@ -92,24 +92,26 @@ export async function writeMembers(
     present.add(user);
     const profile = data.profiles.get(user);
     await db.runAsync(
-      'INSERT INTO trip_members_local (trip_id, user_id, role, joined_at, display_name, avatar_url) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO trip_members_local (trip_id, user_id, role, joined_at, display_name, avatar_url, avatar_path) VALUES (?, ?, ?, ?, ?, ?, ?)',
       localTripId,
       user,
       m.role,
       ms(m.joined_at),
       profile?.display_name ?? '',
-      profile?.avatar_url ?? null
+      profile?.avatar_url ?? null,
+      profile?.avatar_path ?? null
     );
   }
   for (const author of new Set(authorIds)) {
     if (present.has(author)) continue;
     const profile = data.profiles.get(author);
     await db.runAsync(
-      "INSERT OR IGNORE INTO trip_members_local (trip_id, user_id, role, joined_at, display_name, avatar_url) VALUES (?, ?, 'former', 0, ?, ?)",
+      "INSERT OR IGNORE INTO trip_members_local (trip_id, user_id, role, joined_at, display_name, avatar_url, avatar_path) VALUES (?, ?, 'former', 0, ?, ?, ?)",
       localTripId,
       author,
       profile?.display_name ?? '',
-      profile?.avatar_url ?? null
+      profile?.avatar_url ?? null,
+      profile?.avatar_path ?? null
     );
   }
 }

@@ -5,11 +5,11 @@ import { files, File } from './stubs.mjs';
 import { Cloud } from './cloud.mjs';
 
 const R = (p) => import(new URL('../../src/' + p, import.meta.url).href);
-const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL, MIGRATION_V6_SQL, MIGRATION_V7_SQL } = await R('db/schema.ts');
+const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL, MIGRATION_V6_SQL, MIGRATION_V7_SQL, MIGRATION_V8_SQL } = await R('db/schema.ts');
 const repo = await R('db/repo.ts'); const engine = await R('sync/engine.ts'); const pull = await R('sync/pull.ts'); const restore = await R('sync/restore.ts'); const groups = await R('sync/groups.ts');
 
 class FakeDb {
-  constructor(upto = 7) { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); if (upto >= 2) this.db.exec(MIGRATION_V2_SQL); if (upto >= 3) this.db.exec(MIGRATION_V3_SQL); if (upto >= 4) this.db.exec(MIGRATION_V4_SQL); if (upto >= 5) this.db.exec(MIGRATION_V5_SQL); if (upto >= 6) this.db.exec(MIGRATION_V6_SQL); if (upto >= 7) this.db.exec(MIGRATION_V7_SQL); }
+  constructor(upto = 8) { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); if (upto >= 2) this.db.exec(MIGRATION_V2_SQL); if (upto >= 3) this.db.exec(MIGRATION_V3_SQL); if (upto >= 4) this.db.exec(MIGRATION_V4_SQL); if (upto >= 5) this.db.exec(MIGRATION_V5_SQL); if (upto >= 6) this.db.exec(MIGRATION_V6_SQL); if (upto >= 7) this.db.exec(MIGRATION_V7_SQL); if (upto >= 8) this.db.exec(MIGRATION_V8_SQL); }
   args(p) { return p.length === 1 && Array.isArray(p[0]) ? p[0] : p; }
   async execAsync(sql) { this.db.exec(sql); }
   async runAsync(sql, ...p) { const r = this.db.prepare(sql).run(...this.args(p)); return { lastInsertRowId: Number(r.lastInsertRowid), changes: r.changes }; }
@@ -521,5 +521,14 @@ await test('departure: a member cannot edit it; reinstalling brings it back for 
   assert.deepEqual(await ownerPhone.getFirstAsync('SELECT depart_at, remind_offsets, remind_muted FROM trips'), { depart_at: dep, remind_offsets: '60', remind_muted: 0 });
   files.clear(); const memberPhone = new FakeDb(); const rm = await restore.restoreFromCloud(memberPhone, cloud.client(B), B); assert.deepEqual(rm.errors, []);
   assert.deepEqual(await memberPhone.getFirstAsync('SELECT depart_at, remind_offsets, remind_muted FROM trips'), { depart_at: dep, remind_offsets: '60', remind_muted: 0 });
+});
+await test('pictures: a friend uploaded picture path arrives with the member list and follows changes', async () => {
+  const { cloud, db } = await aliceAndBob();
+  cloud.profiles.get(hex(A)).avatar_path = `${A}/avatar.jpg`; cloud.profiles.get(hex(A)).avatar_url = 'https://lh3.googleusercontent.com/a';
+  await sync(db, cloud, B);
+  const alice = await db.getFirstAsync('SELECT avatar_path, avatar_url FROM trip_members_local WHERE user_id = ?', hex(A));
+  assert.deepEqual(alice, { avatar_path: `${A}/avatar.jpg`, avatar_url: 'https://lh3.googleusercontent.com/a' });
+  cloud.profiles.get(hex(A)).avatar_path = null; await sync(db, cloud, B);
+  assert.equal((await db.getFirstAsync('SELECT avatar_path FROM trip_members_local WHERE user_id = ?', hex(A))).avatar_path, null, 'removing the picture is followed');
 });
 console.log(`\n${passed} passed`);

@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { files, File } from './stubs.mjs';
 
 const R = (p) => import(new URL('../../src/' + p, import.meta.url).href);
-const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL, MIGRATION_V6_SQL, MIGRATION_V7_SQL } = await R('db/schema.ts');
+const { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL, MIGRATION_V6_SQL, MIGRATION_V7_SQL, MIGRATION_V8_SQL } = await R('db/schema.ts');
 const repo = await R('db/repo.ts'); const engine = await R('sync/engine.ts'); const restore = await R('sync/restore.ts');
 
 class FakeDb {
-  constructor() { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); this.db.exec(MIGRATION_V2_SQL); this.db.exec(MIGRATION_V3_SQL); this.db.exec(MIGRATION_V4_SQL); this.db.exec(MIGRATION_V5_SQL); this.db.exec(MIGRATION_V6_SQL); this.db.exec(MIGRATION_V7_SQL); }
+  constructor() { this.db = new DatabaseSync(':memory:'); this.db.exec('PRAGMA foreign_keys = ON'); this.db.exec(MIGRATION_V1_SQL); this.db.exec(MIGRATION_V2_SQL); this.db.exec(MIGRATION_V3_SQL); this.db.exec(MIGRATION_V4_SQL); this.db.exec(MIGRATION_V5_SQL); this.db.exec(MIGRATION_V6_SQL); this.db.exec(MIGRATION_V7_SQL); this.db.exec(MIGRATION_V8_SQL); }
   args(p) { return p.length === 1 && Array.isArray(p[0]) ? p[0] : p; }
   async execAsync(sql) { this.db.exec(sql); }
   async runAsync(sql, ...p) { const r = this.db.prepare(sql).run(...this.args(p)); return { lastInsertRowId: Number(r.lastInsertRowid), changes: r.changes }; }

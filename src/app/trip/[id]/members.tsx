@@ -2,6 +2,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Avatar } from '@/components/Avatar';
 import { Text } from '@/components/Text';
 import { useAuth } from '@/auth/AuthProvider';
 import { ShareLinkCard } from '@/components/ShareLinkCard';
@@ -9,6 +10,8 @@ import { Button, Card } from '@/components/ui';
 import { deleteTrip, getTrip, listMembers } from '@/db/repo';
 import type { Trip, TripMember } from '@/db/types';
 import { useI18n } from '@/i18n';
+import { avatarInitial } from '@/lib/avatar';
+import { useMemberAvatars } from '@/lib/member-avatars';
 import { formatDateTime } from '@/lib/format';
 import { groupErrorKey } from '@/lib/group-errors';
 import { buildMemberViews, normalizeUserId, viewFor } from '@/lib/members';
@@ -66,6 +69,7 @@ export default function MembersScreen() {
     }, [requestSync])
   );
 
+  const pictures = useMemberAvatars(members);
   const views = useMemo(
     () => buildMemberViews(members, auth.user?.id, { you: t('group.you'), unknown: t('group.unknownMember') }),
     [members, auth.user?.id, t]
@@ -200,7 +204,7 @@ export default function MembersScreen() {
             const v = viewFor(views, isMe ? null : m.user_id, t('group.unknownMember'));
             return (
               <View key={m.user_id} style={styles.memberRow}>
-                <View style={[styles.dot, { backgroundColor: v.color }]} />
+                <Avatar uri={pictures.get(m.user_id)?.uri ?? null} cacheKey={pictures.get(m.user_id)?.cacheKey} initial={avatarInitial(m.display_name, null)} size={40} ringColor={v.color} color={v.color} />
                 <View style={styles.memberText}>
                   <Text style={[styles.memberName, m.role === 'former' && styles.faded]}>{v.name}</Text>
                   <Text style={styles.memberRole}>{roleLabel(m)}</Text>

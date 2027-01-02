@@ -39,6 +39,8 @@ export type TripMember = {
   joined_at: number;
   display_name: string;
   avatar_url: string | null;
+  /** Uploaded picture (avatars bucket); wins over the Google picture in avatar_url. */
+  avatar_path: string | null;
 };
 
 export type TrackPoint = Authored & {

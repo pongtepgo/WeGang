@@ -9,6 +9,7 @@ import * as Location from 'expo-location';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useAuth } from '@/auth/AuthProvider';
 import { ActionSheet, type SheetAction } from '@/components/ActionSheet';
+import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { Button, Stat } from '@/components/ui';
 import { deleteTrip, getKv, getTrackPoints, getTrip, setRemindMuted, listMedia, listMembers, listPlanStops, listPoiTypes, listPois } from '@/db/repo';
@@ -18,7 +19,9 @@ import { addMediaToTrip } from '@/lib/add-media';
 import { requestBackgroundWithDisclosure } from '@/lib/disclosure';
 import { formatDateTime, formatDistance, formatDuration, formatTime } from '@/lib/format';
 import { distanceOfSessions, durationOfSessions, groupBySession } from '@/lib/geo';
+import { avatarInitial } from '@/lib/avatar';
 import { dashUuid, isActive, type AlertRow } from '@/lib/emergency';
+import { useMemberAvatars } from '@/lib/member-avatars';
 import { fetchActiveAlerts } from '@/lib/emergency-api';
 import { buildGpx, writeGpxFile } from '@/lib/gpx';
 import { hasNotificationPermission, offsetLabel, requestNotificationPermission, syncReminders } from '@/lib/notifications';
@@ -124,6 +127,7 @@ export default function TripScreen() {
   );
   const isGroup = members.filter((m) => m.role !== 'former').length > 1 || trip?.owner_id != null;
   const isOwner = trip != null && trip.owner_id === null;
+  const pictures = useMemberAvatars(members);
   // Departure reminders: the schedule is made by syncReminders; here only the phone's own switch and permission.
   const [notifAllowed, setNotifAllowed] = useState(true);
   useFocusEffect(
@@ -626,7 +630,7 @@ export default function TripScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={t('live.showOnMap', { name: v.name })}
                       >
-                        <View style={[styles.dot, { backgroundColor: v.color }]} />
+                        <Avatar uri={pictures.get(m.user_id)?.uri ?? null} cacheKey={pictures.get(m.user_id)?.cacheKey} initial={avatarInitial(m.display_name, null)} size={22} ringColor={v.color} color={v.color} />
                         <Text style={styles.chipText} numberOfLines={1}>
                           {v.name}
                         </Text>
