@@ -22,9 +22,9 @@ export function ActionSheet({ visible, title, actions, onClose }: { visible: boo
               {title}
             </Text>
           ) : null}
-          {actions.map((a) => (
+          {actions.map((a, i) => (
             <Pressable
-              key={a.label}
+              key={`${i}-${a.label}`}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
               onPress={() => {
                 onClose();

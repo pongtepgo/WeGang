@@ -52,5 +52,15 @@ export const ICON_GLYPHS = {
   'triangle-alert': 0xe193,
   'circle-alert': 0xe077,
   'map': 0xe110,
+  'shield': 0xe158,
+  'disc': 0xe0af,
+  'coffee': 0xe096,
+  'search': 0xe151,
+  'list': 0xe106,
+  'external-link': 0xe0b9,
+  'locate': 0xe1da,
+  'refresh-cw': 0xe145,
+  'wifi-off': 0xe1af,
+  'badge-check': 0xe241,
 } as const;
 export type IconName = keyof typeof ICON_GLYPHS;

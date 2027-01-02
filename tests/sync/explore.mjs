@@ -1,0 +1,61 @@
+// Explore useful places rules (src/lib/explore.ts).
+import assert from 'node:assert/strict';
+const X = await import('../../src/lib/explore.ts');
+let passed = 0;
+const test = (name, fn) => { try { fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n    ', e.message.split('\n').slice(0, 4).join('\n     ')); process.exitCode = 1; } };
+const input = (over = {}) => ({ categoryId: 'c1', nameTh: 'โรงพยาบาล', nameEn: '', lat: null, lng: null, phones: [], address: '', hours: '', url: '', note: '', verifiedAt: '', ...over });
+const place = (over = {}) => ({ id: 'p', category_id: 'c1', name_th: null, name_en: 'X', lat: null, lng: null, phones: [], address: '', hours: '', url: null, note: '', verified_at: null, published: true, source: 'admin', updated_at: '2027-01-01T00:00:00Z', ...over });
+test('a place needs a category and a name in at least one language; spaces are tidied', () => {
+  const r = X.validatePlace(input({ nameTh: '  รพ.   ทดสอบ ', nameEn: ' ' })); assert.ok(r.ok); assert.equal(r.row.name_th, 'รพ. ทดสอบ'); assert.equal(r.row.name_en, null);
+  assert.equal(X.validatePlace(input({ categoryId: '' })).error, 'category');
+  assert.equal(X.validatePlace(input({ nameTh: ' ', nameEn: '' })).error, 'name');
+  assert.equal(X.validatePlace(input({ nameEn: 'x'.repeat(121) })).error, 'length');
+});
+test('the location is both coordinates in range or none (a national number has none)', () => {
+  assert.ok(X.validatePlace(input({ lat: 13.7, lng: 100.5 })).ok);
+  assert.ok(X.validatePlace(input()).ok);
+  for (const bad of [{ lat: 13 }, { lng: 100 }, { lat: 91, lng: 0 }, { lat: 0, lng: 181 }, { lat: NaN, lng: 1 }]) assert.equal(X.validatePlace(input(bad)).error, 'location', JSON.stringify(bad));
+});
+test('phones: up to 5, digits with an optional +, spaces or dashes; the same rule as the database', () => {
+  const ok = X.validatePlace(input({ phones: ['1669', ' 02-123 4567 ', '+66 36 123 456', ''] })); assert.ok(ok.ok); assert.deepEqual(ok.row.phones, ['1669', '02-123 4567', '+66 36 123 456']);
+  for (const bad of [['12'], ['abc'], ['1669x'], ['--12'], ['1', '2', '3', '4', '5', '6'].map((n) => '10' + n)]) assert.equal(X.validatePlace(input({ phones: bad })).error, 'phones', JSON.stringify(bad));
+  assert.equal(X.dialString('+66 36-123 456'), '+6636123456');
+});
+test('links must be https; long texts and bad dates are refused', () => {
+  assert.ok(X.validatePlace(input({ url: 'https://example.org/a' })).ok);
+  for (const bad of ['http://x.org', 'javascript:alert(1)', 'https://a b']) assert.equal(X.validatePlace(input({ url: bad })).error, 'url', bad);
+  assert.equal(X.validatePlace(input({ note: 'n'.repeat(501) })).error, 'length');
+  assert.equal(X.validatePlace(input({ verifiedAt: '2/1/2027' })).error, 'verified');
+  assert.equal(X.validatePlace(input({ verifiedAt: '2027-01-02' })).row.verified_at, '2027-01-02');
+});
+test('names follow the screen language and fall back to the other one', () => {
+  assert.equal(X.placeName({ name_th: 'ไทย', name_en: 'Eng' }, 'th'), 'ไทย'); assert.equal(X.placeName({ name_th: 'ไทย', name_en: 'Eng' }, 'en'), 'Eng');
+  assert.equal(X.placeName({ name_th: null, name_en: 'Eng' }, 'th'), 'Eng'); assert.equal(X.placeName({ name_th: 'ไทย', name_en: null }, 'en'), 'ไทย');
+});
+test('the list: only published, by category and search (either language, phone, address); numbers without location first, then nearest', () => {
+  const here = { lat: 13.75, lng: 100.5 };
+  const places = [
+    place({ id: 'far', name_en: 'Far', lat: 18.8, lng: 98.9 }),
+    place({ id: 'near', name_en: 'Near', lat: 13.76, lng: 100.5 }),
+    place({ id: 'num', name_th: 'เบอร์ฉุกเฉิน', name_en: null, phones: ['1669'] }),
+    place({ id: 'draft', name_en: 'Draft', published: false }),
+    place({ id: 'other', category_id: 'c2', name_en: 'Other', lat: 13.75, lng: 100.5 }),
+  ];
+  assert.deepEqual(X.listPlaces(places, { categoryId: 'c1', query: '', here, lang: 'en' }).map((p) => p.id), ['num', 'near', 'far']);
+  assert.deepEqual(X.listPlaces(places, { categoryId: null, query: '', here, lang: 'en' }).map((p) => p.id), ['num', 'other', 'near', 'far']);
+  assert.deepEqual(X.listPlaces(places, { categoryId: null, query: '1669', here, lang: 'en' }).map((p) => p.id), ['num']);
+  assert.deepEqual(X.listPlaces(places, { categoryId: null, query: 'เบอร์', here: null, lang: 'en' }).map((p) => p.id), ['num']);
+  const noHere = X.listPlaces(places, { categoryId: 'c1', query: '', here: null, lang: 'en' });
+  assert.deepEqual(noHere.map((p) => p.id), ['num', 'far', 'near'], 'without my position: by name'); assert.ok(noHere.every((p) => p.distance === null));
+  const near = X.listPlaces(places, { categoryId: 'c1', query: 'near', here, lang: 'en' })[0]; assert.ok(near.distance > 1000 && near.distance < 1200);
+});
+test('share text has the name, phones, address and a map link', () => {
+  assert.equal(X.shareText(place({ name_en: 'Garage', phones: ['02-1'], address: 'Road 1', lat: 13.7, lng: 100.5 }), 'en'), 'Garage\n02-1\nRoad 1\nhttps://www.google.com/maps/search/?api=1&query=13.7,100.5');
+  assert.equal(X.shareText(place({ name_th: 'เบอร์', name_en: null }), 'th'), 'เบอร์');
+});
+test('the copy on the phone: unreadable means none; older than 6 hours is fetched again', () => {
+  assert.equal(X.parseCache(null), null); assert.equal(X.parseCache('{bad'), null); assert.equal(X.parseCache('{"fetchedAt":"x","categories":[],"places":[]}'), null);
+  const c = X.parseCache(JSON.stringify({ fetchedAt: 1000, categories: [], places: [] })); assert.equal(c.fetchedAt, 1000);
+  assert.ok(!X.cacheIsStale(c, 1000 + 6 * 3600_000)); assert.ok(X.cacheIsStale(c, 1001 + 6 * 3600_000)); assert.ok(X.cacheIsStale(null, 0));
+});
+console.log(`\n${passed} passed`);

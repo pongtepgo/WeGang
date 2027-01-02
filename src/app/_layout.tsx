@@ -56,6 +56,7 @@ function RootStack() {
       <Stack.Screen name="trip/[id]/plan" options={{ title: t('plan.title') }} />
       <Stack.Screen name="trip/[id]/stop" options={{ title: t('stop.titleNew'), presentation: 'modal' }} />
       <Stack.Screen name="join" options={{ title: t('group.joinTitle'), presentation: 'modal' }} />
+      <Stack.Screen name="explore/[id]" options={{ title: '' }} />
       <Stack.Screen name="emergency/send" options={{ title: t('emergency.title'), presentation: 'modal' }} />
       <Stack.Screen name="emergency/[alertId]" options={{ title: t('emergency.detail.title') }} />
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />

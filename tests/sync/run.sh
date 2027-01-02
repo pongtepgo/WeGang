@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 status=0
-for suite in single-user restore shared live route places plan poitypes avatar reminders emergency disclosure ui-rules; do
+for suite in single-user restore shared live route places plan poitypes avatar reminders emergency explore disclosure ui-rules; do
   echo "== $suite"
   node --no-warnings "$suite.mjs" || status=1
 done

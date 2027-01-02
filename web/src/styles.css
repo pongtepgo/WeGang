@@ -117,3 +117,24 @@ button.danger { background: var(--danger); color: #fff; border: none; padding: 1
 .danger-box { border: 1px solid var(--danger); border-radius: var(--radius); padding: 14px; background: #fff5f5; }
 .row-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
 .legal a, .panel p a { text-decoration: underline; }
+/* Admin page */
+.admin { max-width: 1100px; margin: 0 auto; }
+.admin-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+.admin-tabs { display: flex; gap: 8px; margin: 8px 0; }
+.admin-tabs button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.panel.wide { max-width: none; }
+.admin-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.admin-toolbar input, .admin-toolbar select, .admin-form input, .admin-form select, .admin-form textarea, .admin-table input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.admin-table { width: 100%; border-collapse: collapse; }
+.admin-table td, .admin-table th { border-bottom: 1px solid var(--line); padding: 8px 6px; vertical-align: top; text-align: left; font-size: 14px; }
+.admin-table td input { display: block; margin-bottom: 4px; width: 100%; }
+.admin-form { display: flex; flex-direction: column; gap: 12px; }
+.admin-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.admin-form textarea { min-height: 80px; }
+.admin-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-map { height: 340px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.tag { display: inline-flex; align-items: center; gap: 4px; background: var(--soft); color: var(--primary); border-radius: 999px; padding: 2px 10px; font-size: 12px; margin: 2px; }
+.tag.ok { background: #e3f3ea; color: #1f6e43; }
+.small { font-size: 12px; }
+.danger-text { color: var(--danger) !important; }
+@media (max-width: 700px) { .admin-form .two { grid-template-columns: 1fr; } }

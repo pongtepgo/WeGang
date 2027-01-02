@@ -1,6 +1,7 @@
 import { useSession } from './lib/auth';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { Link, usePath } from './lib/router';
+import { Admin } from './pages/Admin';
 import { Home } from './pages/Home';
 import { DeleteAccount } from './pages/DeleteAccount';
 import { Privacy, Terms } from './pages/Legal';
@@ -20,7 +21,9 @@ function Shell() {
         <button className="link" onClick={toggle}>{t('lang.switch')}</button>
       </nav>
       <main>
-        {path === '/delete-account' ? (
+        {path === '/admin' || path === '/admin/' ? (
+          <Admin session={session} />
+        ) : path === '/delete-account' ? (
           <DeleteAccount session={session} />
         ) : path === '/privacy' ? (
           <Privacy />
