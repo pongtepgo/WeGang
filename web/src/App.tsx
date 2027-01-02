@@ -16,7 +16,7 @@ function Shell() {
   return (
     <>
       <nav className="top">
-        <Link to="/" className="brand">🧭 WeGang</Link>
+        <Link to="/" className="brand"><img src="/logo.png" alt="" width="32" height="32" />WeGang</Link>
         <button className="link" onClick={toggle}>{t('lang.switch')}</button>
       </nav>
       <main>

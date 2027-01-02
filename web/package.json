@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/noto-sans": "^6.0.2",
+    "@fontsource/prompt": "^6.0.2",
     "@supabase/supabase-js": "^2.121.0",
     "@vis.gl/react-google-maps": "^1.10.2",
     "react": "^19.3.1",

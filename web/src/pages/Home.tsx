@@ -21,7 +21,8 @@ export function Home({ session }: { session: Session | null | undefined }) {
   if (!session) {
     return (
       <div className="panel hero">
-        <h1>🧭 WeGang</h1>
+        <img className="hero-logo" src="/logo.png" alt="" width="96" height="96" />
+        <h1>WeGang</h1>
         <p className="lead">{t('app.tagline')}</p>
         <p className="muted">{t('home.intro')}</p>
         <button className="primary" onClick={signIn}>{t('home.signIn')}</button>

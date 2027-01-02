@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 const th = {
   'app.tagline': 'ความทรงจำการเดินทางของแก๊งคุณ',
@@ -209,6 +209,10 @@ function initialLang(): Lang {
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<Lang>(initialLang);
+  // The font follows <html lang>: Prompt for Thai, Noto Sans for English.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
   const toggle = useCallback(() => {
     setLang((l) => {
       const next = l === 'th' ? 'en' : 'th';
