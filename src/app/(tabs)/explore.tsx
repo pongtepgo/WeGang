@@ -4,12 +4,13 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
-import { ComingSoon } from '@/components/ComingSoon';
+import { Image } from 'expo-image';
 import { Icon } from '@/components/Icon';
 import { Text, TextInput } from '@/components/Text';
 import { useI18n } from '@/i18n';
-import { cacheIsStale, categoryName, listPlaces, placeName, type ExploreCache, type ListedPlace } from '@/lib/explore';
-import { readExploreCache, refreshExplore } from '@/lib/explore-data';
+import { articleBody, articleTitle, cacheIsStale, categoryName, listArticles, listPlaces, placeName, type ArticleKind, type ExploreArticle, type ExploreCache, type ListedPlace } from '@/lib/explore';
+import { markdownToText } from '@/lib/markdown';
+import { coverUrl, readExploreCache, refreshExplore } from '@/lib/explore-data';
 import { distanceLabel, iconOf } from '@/lib/explore-ui';
 import { formatDateTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -29,6 +30,7 @@ export default function ExploreScreen() {
   const [view, setView] = useState<'list' | 'map'>('list');
   const [here, setHere] = useState<{ lat: number; lng: number } | null>(null);
   const [locationAsked, setLocationAsked] = useState(false);
+  const [newsKind, setNewsKind] = useState<ArticleKind | null>(null);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -96,10 +98,65 @@ export default function ExploreScreen() {
     </View>
   );
   if (segment === 'news') {
+    const articles = listArticles(cache?.articles ?? [], { kind: newsKind, now: Date.now() });
+    const openArticle = (a: ExploreArticle) => router.push({ pathname: '/explore/article/[id]', params: { id: a.id } });
     return (
       <View style={styles.container}>
         {header}
-        <ComingSoon icon="compass" title={t('explore.tab.news')} body={t('explore.newsSoon')} />
+        <View style={styles.controls}>
+          <View style={styles.chipsRow}>
+            {([null, 'news', 'idea'] as const).map((k) => {
+              const on = newsKind === k;
+              return (
+                <Pressable key={k ?? 'all'} onPress={() => setNewsKind(k)} style={[styles.chip, on && styles.chipOn]}>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{t(k === null ? 'news.all' : k === 'news' ? 'news.kind.news' : 'news.kind.idea')}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {offline && (
+            <View style={styles.notice}>
+              <Icon name="wifi-off" size={16} color={colors.muted} />
+              <Text style={styles.noticeText}>{cache ? t('explore.offline') : t('explore.neverLoaded')}</Text>
+            </View>
+          )}
+        </View>
+        <FlatList
+          data={articles}
+          keyExtractor={(a) => a.id}
+          contentContainerStyle={styles.list}
+          refreshing={refreshing}
+          onRefresh={refresh}
+          ListEmptyComponent={<Text style={styles.empty}>{!loaded || (refreshing && !cache) ? t('explore.loading') : t('news.empty')}</Text>}
+          renderItem={({ item }) => {
+            const cover = supabase ? coverUrl(supabase, item.cover_path) : null;
+            return (
+              <Pressable onPress={() => openArticle(item)} style={styles.card} accessibilityRole="button">
+                {cover ? (
+                  <Image source={{ uri: cover }} style={styles.cover} contentFit="cover" cachePolicy="disk" accessibilityIgnoresInvertColors />
+                ) : (
+                  <View style={[styles.cover, styles.coverEmpty]}>
+                    <Icon name={item.kind === 'idea' ? 'compass' : 'newspaper'} size={36} color={colors.primary} />
+                  </View>
+                )}
+                <View style={styles.cardBody}>
+                  <View style={styles.badges}>
+                    <Text style={styles.badge}>{t(item.kind === 'idea' ? 'news.kind.idea' : 'news.kind.news')}</Text>
+                    {item.pinned && (
+                      <View style={styles.pinned}>
+                        <Icon name="pin" size={12} color={colors.primary} />
+                        <Text style={styles.pinnedText}>{t('news.pinned')}</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={styles.cardTitle} numberOfLines={2}>{articleTitle(item, lang)}</Text>
+                  <Text style={styles.cardText} numberOfLines={2}>{markdownToText(articleBody(item, lang))}</Text>
+                  {item.published_at && <Text style={styles.itemSub}>{formatDateTime(Date.parse(item.published_at), lang)}</Text>}
+                </View>
+              </Pressable>
+            );
+          }}
+        />
       </View>
     );
   }
@@ -251,6 +308,17 @@ const styles = StyleSheet.create({
   empty: { textAlign: 'center', color: colors.muted, marginTop: 40, fontSize: 14 },
   footer: { paddingVertical: 12, gap: 4 },
   footerText: { fontSize: 11, color: colors.muted, textAlign: 'center' },
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  card: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  cover: { width: '100%', aspectRatio: 16 / 9, backgroundColor: colors.backgroundSoft },
+  coverEmpty: { alignItems: 'center', justifyContent: 'center' },
+  cardBody: { padding: 12, gap: 4 },
+  badges: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  badge: { backgroundColor: colors.accent, color: colors.onAccent, fontSize: 11, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
+  pinned: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  pinnedText: { fontSize: 11, color: colors.primary },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: colors.primary },
+  cardText: { fontSize: 13, color: colors.ink, lineHeight: 20 },
   pin: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   mapNote: { fontSize: 11, color: colors.muted, textAlign: 'center', padding: 8 },
 });

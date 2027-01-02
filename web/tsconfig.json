@@ -26,6 +26,7 @@
     "../src/live/logic.ts",
     "../src/lib/plan.ts",
     "../src/lib/poi-types.ts",
-    "../src/lib/explore.ts"
+    "../src/lib/explore.ts",
+    "../src/lib/markdown.ts"
   ]
 }

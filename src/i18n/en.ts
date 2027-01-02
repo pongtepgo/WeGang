@@ -471,6 +471,16 @@ export const en = {
   'explore.addFailed': 'Could not add it to the plan.',
   'explore.planFull': 'That plan already has the most stops allowed.',
   'explore.osm': 'Some data © OpenStreetMap contributors',
+  'news.all': 'All',
+  'news.kind.news': 'News',
+  'news.kind.idea': 'Place idea',
+  'news.pinned': 'Pinned',
+  'news.empty': 'No news or place ideas yet.',
+  'news.readSource': 'Read the original',
+  'news.source': 'Source: {host}',
+  'news.published': 'Published {time}',
+  'news.expires': 'Until {time}',
+  'news.notFound': 'This article is no longer available.',
 } as const;
 
 export type StringKey = keyof typeof en;

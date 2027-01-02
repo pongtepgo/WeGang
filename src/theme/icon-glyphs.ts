@@ -62,5 +62,8 @@ export const ICON_GLYPHS = {
   'refresh-cw': 0xe145,
   'wifi-off': 0xe1af,
   'badge-check': 0xe241,
+  'pin': 0xe259,
+  'newspaper': 0xe348,
+  'image-off': 0xe1c0,
 } as const;
 export type IconName = keyof typeof ICON_GLYPHS;

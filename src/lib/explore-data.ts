@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { getKv, setKv } from '@/db/repo';
-import { parseCache, type ExploreCache, type ExploreCategory, type ExplorePlace } from './explore';
+import { COVER_BUCKET, parseCache, type ExploreArticle, type ExploreCache, type ExploreCategory, type ExplorePlace } from './explore';
 
 const KV_CACHE = 'explore.cache';
 const PAGE = 1000;
@@ -30,7 +30,25 @@ export async function refreshExplore(db: SQLiteDatabase, client: SupabaseClient)
     places.push(...((data ?? []) as ExplorePlace[]));
     if (!data || data.length < PAGE) break;
   }
-  const cache: ExploreCache = { fetchedAt: Date.now(), categories: (categories ?? []) as ExploreCategory[], places };
+  // Live articles only (the database hides drafts and expired ones from the public). At most 200, newest first.
+  const { data: articles, error: artErr } = await client
+    .from('explore_articles')
+    .select('id, kind, title_th, title_en, body_th, body_en, cover_path, source_url, lat, lng, pinned, published, published_at, expires_at, updated_at')
+    .eq('published', true)
+    .order('published_at', { ascending: false })
+    .limit(200);
+  if (artErr) throw artErr;
+  const cache: ExploreCache = {
+    fetchedAt: Date.now(),
+    categories: (categories ?? []) as ExploreCategory[],
+    places,
+    articles: (articles ?? []) as ExploreArticle[],
+  };
   await setKv(db, KV_CACHE, JSON.stringify(cache));
   return cache;
+}
+
+/** Public address of a cover picture (the bucket is public). */
+export function coverUrl(client: SupabaseClient, path: string | null): string | null {
+  return path ? client.storage.from(COVER_BUCKET).getPublicUrl(path).data.publicUrl : null;
 }

@@ -77,4 +77,37 @@ test('OpenStreetMap result with little data: English-only name, no phone, http s
   assert.equal(X.fromNominatim({ osm_type: 'bogus', osm_id: 1 }).osmId, null);
   assert.equal(X.fromNominatim({ name: 'x'.repeat(200) }).nameEn.length, 120);
 });
+const art = (over = {}) => ({ id: 'a', kind: 'news', title_th: 'ข่าว', title_en: null, body_th: 'เนื้อหา', body_en: null, cover_path: null, source_url: null, lat: null, lng: null, pinned: false, published: true, published_at: '2027-01-01T00:00:00Z', expires_at: null, updated_at: '2027-01-01T00:00:00Z', ...over });
+const ain = (over = {}) => ({ kind: 'news', titleTh: 'ปิดถนน', titleEn: '', bodyTh: '**ปิด**', bodyEn: '', sourceUrl: '', lat: null, lng: null, pinned: false, expiresAt: '', ...over });
+test('articles: Thai title and body required, English optional, source link https, location pair, expiry at the end of the day in Thailand', () => {
+  const r = X.validateArticle(ain({ titleEn: ' Road  closed ', sourceUrl: 'https://www.example.go.th/news/1', expiresAt: '2027-04-16', pinned: true }));
+  assert.ok(r.ok); assert.equal(r.row.title_en, 'Road closed'); assert.equal(r.row.body_en, null); assert.equal(r.row.expires_at, '2027-04-16T23:59:59+07:00'); assert.equal(r.row.pinned, true);
+  assert.equal(X.validateArticle(ain({ kind: 'blog' })).error, 'kind');
+  assert.equal(X.validateArticle(ain({ titleTh: ' ' })).error, 'title');
+  assert.equal(X.validateArticle(ain({ bodyTh: '' })).error, 'body');
+  assert.equal(X.validateArticle(ain({ titleTh: 'x'.repeat(151) })).error, 'length');
+  assert.equal(X.validateArticle(ain({ bodyEn: 'x'.repeat(10001) })).error, 'length');
+  for (const bad of ['http://a.org', 'javascript:x', 'https://a b']) assert.equal(X.validateArticle(ain({ sourceUrl: bad })).error, 'url', bad);
+  assert.equal(X.validateArticle(ain({ kind: 'idea', lat: 13 })).error, 'location');
+  assert.ok(X.validateArticle(ain({ kind: 'idea', lat: 13.7, lng: 100.5 })).ok);
+  assert.equal(X.validateArticle(ain({ expiresAt: '16/4/2027' })).error, 'expires');
+});
+test('articles: the list hides drafts and expired ones, filters by kind, puts pinned first, then newest', () => {
+  const now = Date.parse('2027-01-10T00:00:00Z');
+  const list = [
+    art({ id: 'old', published_at: '2027-01-01T00:00:00Z' }), art({ id: 'new', published_at: '2027-01-05T00:00:00Z' }),
+    art({ id: 'pin', pinned: true, published_at: '2026-12-01T00:00:00Z' }), art({ id: 'draft', published: false }),
+    art({ id: 'gone', expires_at: '2027-01-09T00:00:00Z' }), art({ id: 'idea', kind: 'idea', published_at: '2027-01-06T00:00:00Z' }),
+  ];
+  assert.deepEqual(X.listArticles(list, { kind: null, now }).map((a) => a.id), ['pin', 'idea', 'new', 'old']);
+  assert.deepEqual(X.listArticles(list, { kind: 'idea', now }).map((a) => a.id), ['idea']);
+});
+test('articles: title and body follow the screen language and fall back to Thai; cover names are new for every upload', () => {
+  assert.equal(X.articleTitle(art({ title_en: 'News' }), 'en'), 'News'); assert.equal(X.articleTitle(art(), 'en'), 'ข่าว'); assert.equal(X.articleBody(art({ body_en: 'Body' }), 'th'), 'เนื้อหา');
+  assert.match(X.coverPathFor('aaaaaaaa-0000-0000-0000-000000000001', 1798900000000), /^articles\/[0-9a-f-]{36}-[0-9]{10,14}\.(jpg|png|webp)$/, 'matches the database rule');
+  assert.notEqual(X.coverPathFor('a', 1), X.coverPathFor('a', 2));
+});
+test('an old copy on the phone without articles still loads', () => {
+  assert.deepEqual(X.parseCache(JSON.stringify({ fetchedAt: 1, categories: [], places: [] })).articles, []);
+});
 console.log(`\n${passed} passed`);

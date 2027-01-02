@@ -146,7 +146,7 @@ export function shareText(p: ExplorePlace, lang: 'th' | 'en'): string {
   return lines.join('\n');
 }
 
-export type ExploreCache = { fetchedAt: number; categories: ExploreCategory[]; places: ExplorePlace[] };
+export type ExploreCache = { fetchedAt: number; categories: ExploreCategory[]; places: ExplorePlace[]; articles: ExploreArticle[] };
 
 /** Reads the copy stored on the phone; anything unreadable counts as no copy. */
 export function parseCache(raw: string | null): ExploreCache | null {
@@ -154,7 +154,8 @@ export function parseCache(raw: string | null): ExploreCache | null {
   try {
     const c = JSON.parse(raw) as ExploreCache;
     if (typeof c.fetchedAt !== 'number' || !Array.isArray(c.categories) || !Array.isArray(c.places)) return null;
-    return c;
+    // Copies saved before news existed have no articles.
+    return { ...c, articles: Array.isArray(c.articles) ? c.articles : [] };
   } catch {
     return null;
   }
@@ -228,4 +229,90 @@ export function fromNominatim(r: NominatimResult): OsmFill {
     hours: (tags.opening_hours ?? '').trim().slice(0, LIMITS.hours),
     url: /^https:\/\/\S+$/.test(site) && site.length <= LIMITS.url ? site : '',
   };
+}
+
+// ─── news and place ideas (part B) ─────────────────────────────────────────────────────────────────
+export type ArticleKind = 'news' | 'idea';
+export type ExploreArticle = {
+  id: string;
+  kind: ArticleKind;
+  title_th: string;
+  title_en: string | null;
+  body_th: string;
+  body_en: string | null;
+  cover_path: string | null;
+  source_url: string | null;
+  lat: number | null;
+  lng: number | null;
+  pinned: boolean;
+  published: boolean;
+  published_at: string | null;
+  expires_at: string | null;
+  updated_at: string;
+};
+export const ARTICLE_LIMITS = { title: 150, body: 10000, url: 300 } as const;
+export const COVER_MAX_BYTES = 2 * 1024 * 1024;
+export const COVER_MAX_SIDE = 1600;
+export const COVER_BUCKET = 'explore-media';
+/** A new name for every upload, so phones never show an old cached picture. */
+export const coverPathFor = (articleId: string, now: number, ext: 'jpg' | 'png' | 'webp' = 'jpg') => `articles/${articleId}-${now}.${ext}`;
+
+export const articleTitle = (a: Pick<ExploreArticle, 'title_th' | 'title_en'>, lang: 'th' | 'en') => (lang === 'en' && a.title_en ? a.title_en : a.title_th);
+export const articleBody = (a: Pick<ExploreArticle, 'body_th' | 'body_en'>, lang: 'th' | 'en') => (lang === 'en' && a.body_en ? a.body_en : a.body_th);
+
+export type ArticleInput = {
+  kind: string;
+  titleTh: string;
+  titleEn: string;
+  bodyTh: string;
+  bodyEn: string;
+  sourceUrl: string;
+  lat: number | null;
+  lng: number | null;
+  pinned: boolean;
+  expiresAt: string; // yyyy-mm-dd or empty; the article goes away at the end of that day (Thai time)
+};
+export type ArticleError = 'kind' | 'title' | 'body' | 'length' | 'url' | 'location' | 'expires';
+
+export function validateArticle(input: ArticleInput): { ok: true; row: Record<string, unknown> } | { ok: false; error: ArticleError } {
+  if (input.kind !== 'news' && input.kind !== 'idea') return { ok: false, error: 'kind' };
+  const titleTh = input.titleTh.replace(/\s+/g, ' ').trim();
+  const titleEn = input.titleEn.replace(/\s+/g, ' ').trim();
+  const bodyTh = input.bodyTh.trim();
+  const bodyEn = input.bodyEn.trim();
+  if (!titleTh) return { ok: false, error: 'title' };
+  if (!bodyTh) return { ok: false, error: 'body' };
+  if (titleTh.length > ARTICLE_LIMITS.title || titleEn.length > ARTICLE_LIMITS.title || bodyTh.length > ARTICLE_LIMITS.body || bodyEn.length > ARTICLE_LIMITS.body) {
+    return { ok: false, error: 'length' };
+  }
+  const url = input.sourceUrl.trim();
+  if (url && (!/^https:\/\/\S+$/.test(url) || url.length > ARTICLE_LIMITS.url)) return { ok: false, error: 'url' };
+  const hasLat = input.lat !== null;
+  if (hasLat !== (input.lng !== null)) return { ok: false, error: 'location' };
+  if (hasLat && (!Number.isFinite(input.lat) || !Number.isFinite(input.lng) || Math.abs(input.lat!) > 90 || Math.abs(input.lng!) > 180)) return { ok: false, error: 'location' };
+  const expires = input.expiresAt.trim();
+  if (expires && !/^\d{4}-\d{2}-\d{2}$/.test(expires)) return { ok: false, error: 'expires' };
+  return {
+    ok: true,
+    row: {
+      kind: input.kind,
+      title_th: titleTh,
+      title_en: titleEn || null,
+      body_th: bodyTh,
+      body_en: bodyEn || null,
+      source_url: url || null,
+      lat: hasLat ? input.lat : null,
+      lng: hasLat ? input.lng : null,
+      pinned: input.pinned,
+      // End of the chosen day in Thailand (UTC+7).
+      expires_at: expires ? `${expires}T23:59:59+07:00` : null,
+    },
+  };
+}
+
+/** What the app lists: published, not expired, optionally one kind; pinned first, then newest. */
+export function listArticles(articles: ExploreArticle[], opts: { kind: ArticleKind | null; now: number }): ExploreArticle[] {
+  return articles
+    .filter((a) => a.published && (!a.expires_at || Date.parse(a.expires_at) > opts.now) && (!opts.kind || a.kind === opts.kind))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || Date.parse(b.published_at ?? b.updated_at) - Date.parse(a.published_at ?? a.updated_at));
 }

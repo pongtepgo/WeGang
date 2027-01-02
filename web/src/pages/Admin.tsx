@@ -2,13 +2,14 @@ import type { Session } from '@supabase/supabase-js';
 import { APIProvider, Map, Marker, type MapMouseEvent } from '@vis.gl/react-google-maps';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  fromNominatim, LIMITS, NOMINATIM_DEFAULT_URL, NOMINATIM_MIN_INTERVAL_MS, nominatimSearchUrl, placeName, validatePlace,
+  ARTICLE_LIMITS, fromNominatim, LIMITS, validateArticle, type ArticleError, type ExploreArticle, NOMINATIM_DEFAULT_URL, NOMINATIM_MIN_INTERVAL_MS, nominatimSearchUrl, placeName, validatePlace,
   type ExploreCategory, type NominatimResult, type OsmFill, type PlaceError,
 } from '../../../src/lib/explore.ts';
 import {
-  adminErrorCode, can, deletePlace, grantRole, listAdminPlaces, listAdmins, listCategories, myRoles, revokeRole, ROLES,
+  adminErrorCode, can, deleteArticle, deletePlace, listAdminArticles, publicCoverUrl, removeCover, saveArticle, setArticlePublished, shrinkCover, uploadCover, grantRole, listAdminPlaces, listAdmins, listCategories, myRoles, revokeRole, ROLES,
   saveCategory, savePlace, setPublished, type AdminPlace, type AdminRow, type Role,
 } from '../lib/admin';
+import { Markdown } from '../components/Markdown';
 import { signIn } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
@@ -47,6 +48,11 @@ const TEXT = {
     verifyHint: 'ใส่วันที่เมื่อคุณตรวจข้อมูลกับแหล่งทางการแล้ว (เบอร์ฉุกเฉินต้องตรวจทุกครั้ง)', mapMissing: 'ยังไม่ได้ตั้ง Google Maps key กรอกพิกัดเองได้',
     err: { category: 'เลือกหมวด', name: 'ใส่ชื่ออย่างน้อยหนึ่งภาษา', location: 'ตำแหน่งไม่ถูกต้อง', phones: 'เบอร์โทรไม่ถูกต้อง (ตัวเลข + - เว้นวรรค 3–20 ตัว สูงสุด 5 เบอร์)', url: 'ลิงก์ต้องขึ้นต้นด้วย https://', length: 'ข้อความยาวเกินไป', verified: 'วันที่ไม่ถูกต้อง' } as Record<PlaceError, string>,
     osmSearch: 'ค้นหาจาก OpenStreetMap', osmPlaceholder: 'ชื่อสถานที่ เช่น โรงพยาบาลสระบุรี', osmButton: 'ค้นหา', osmSearching: 'กำลังค้นหา…', osmNone: 'ไม่พบใน OpenStreetMap ลองคำอื่น หรือกรอกเอง', osmFailed: 'ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง', osmUse: 'ใช้ข้อมูลนี้', osmFilled: 'เติมข้อมูลจาก OpenStreetMap แล้ว ตรวจและแก้ไขได้ก่อนบันทึก', osmAttribution: 'ข้อมูล © ผู้ร่วมพัฒนา OpenStreetMap', osmDuplicate: 'สถานที่นี้จาก OpenStreetMap มีอยู่ในรายการแล้ว', osmNoPhone: 'ไม่มีเบอร์โทร', osmFromSource: 'มาจาก OpenStreetMap',
+    tabNews: 'ข่าวสาร', kindLabel: 'ประเภท', newArticle: '+ เขียนบทความ', kindNews: 'ข่าวสาร', kindIdea: 'แนะนำที่เที่ยว', pinned: 'ปักหมุด', expires: 'หมดอายุหลังวันที่ (ไม่บังคับ)', expired: 'หมดอายุแล้ว',
+    titleTh: 'หัวข้อภาษาไทย (บังคับ)', titleEn: 'หัวข้อภาษาอังกฤษ (ไม่บังคับ)', bodyTh: 'เนื้อหาภาษาไทย (บังคับ)', bodyEn: 'เนื้อหาภาษาอังกฤษ (ไม่บังคับ)', preview: 'ตัวอย่างที่ผู้ใช้จะเห็น',
+    mdHelp: 'จัดรูปแบบได้: # หัวข้อใหญ่  ## หัวข้อรอง  **ตัวหนา**  - รายการ  [ข้อความ](https://ลิงก์)', sourceUrl: 'ลิงก์แหล่งข่าวต้นฉบับ (https://…)', cover: 'รูปปก (ระบบย่อให้ไม่เกิน 1600 px และ 2 MB)', removeCover: 'เอารูปออก', coverTooLarge: 'ย่อรูปให้ต่ำกว่า 2 MB ไม่ได้ ลองรูปอื่น',
+    ideaLocation: 'ตำแหน่งของที่เที่ยว (ไม่บังคับ)', confirmDeleteArticle: 'ลบบทความนี้ถาวร?',
+    artErr: { kind: 'เลือกประเภท', title: 'ใส่หัวข้อภาษาไทย', body: 'ใส่เนื้อหาภาษาไทย', length: 'ข้อความยาวเกินไป', url: 'ลิงก์ต้องขึ้นต้นด้วย https://', location: 'ตำแหน่งไม่ถูกต้อง', expires: 'วันที่ไม่ถูกต้อง' } as Record<ArticleError, string>,
     catName: 'ชื่อ (ไทย / อังกฤษ)', icon: 'ไอคอน (ชื่อจาก lucide.dev เช่น hospital)', color: 'สี', order: 'ลำดับ', active: 'แสดงในแอป', newCategory: '+ เพิ่มหมวด',
     adminsIntro: 'เพิ่มแอดมินด้วยอีเมลของบัญชี Google ที่เคยเข้าสู่ระบบแอปหรือเว็บ WeGang แล้ว', email: 'อีเมล', add: 'เพิ่ม', remove: 'เอาออก',
     roles: { super: 'แอดมินใหญ่ (ทุกอย่าง)', places: 'สถานที่มีประโยชน์', news: 'ข่าวสาร', market: 'Market (เฟส 9)', members: 'สมาชิก (เฟส 9)' } as Record<Role, string>,
@@ -63,6 +69,11 @@ const TEXT = {
     verifyHint: 'Set the date once you have checked the details against an official source (always for emergency numbers).', mapMissing: 'No Google Maps key; type the coordinates instead.',
     err: { category: 'Choose a category', name: 'Enter a name in at least one language', location: 'The location is not valid', phones: 'A phone number is not valid (digits, + - spaces, 3–20 characters, up to 5)', url: 'The link must start with https://', length: 'A text is too long', verified: 'The date is not valid' } as Record<PlaceError, string>,
     osmSearch: 'Search OpenStreetMap', osmPlaceholder: 'Place name, e.g. Saraburi Hospital', osmButton: 'Search', osmSearching: 'Searching…', osmNone: 'Not found in OpenStreetMap. Try other words, or fill it in yourself.', osmFailed: 'The search did not work. Try again.', osmUse: 'Use this', osmFilled: 'Filled in from OpenStreetMap. Check and edit before saving.', osmAttribution: 'Data © OpenStreetMap contributors', osmDuplicate: 'This OpenStreetMap place is already in the list.', osmNoPhone: 'no phone', osmFromSource: 'From OpenStreetMap',
+    tabNews: 'News', kindLabel: 'Kind', newArticle: '+ Write an article', kindNews: 'News', kindIdea: 'Place idea', pinned: 'Pinned', expires: 'Expires after (optional)', expired: 'Expired',
+    titleTh: 'Thai title (required)', titleEn: 'English title (optional)', bodyTh: 'Thai text (required)', bodyEn: 'English text (optional)', preview: 'What people will see',
+    mdHelp: 'Formatting: # big heading  ## heading  **bold**  - list item  [text](https://link)', sourceUrl: 'Original source link (https://…)', cover: 'Cover picture (shrunk to at most 1600 px and 2 MB)', removeCover: 'Remove picture', coverTooLarge: 'Could not get this picture under 2 MB. Try another one.',
+    ideaLocation: 'Location of the place (optional)', confirmDeleteArticle: 'Delete this article for good?',
+    artErr: { kind: 'Choose a kind', title: 'Enter a Thai title', body: 'Enter the Thai text', length: 'A text is too long', url: 'The link must start with https://', location: 'The location is not valid', expires: 'The date is not valid' } as Record<ArticleError, string>,
     catName: 'Name (Thai / English)', icon: 'Icon (a name from lucide.dev, e.g. hospital)', color: 'Colour', order: 'Order', active: 'Shown in the app', newCategory: '+ Add a category',
     adminsIntro: 'Add an admin by the email of a Google account that has signed in to the WeGang app or website before.', email: 'Email', add: 'Add', remove: 'Remove',
     roles: { super: 'Super admin (everything)', places: 'Useful places', news: 'News', market: 'Market (phase 9)', members: 'Members (phase 9)' } as Record<Role, string>,
@@ -77,7 +88,7 @@ export function Admin({ session }: { session: Session | null | undefined }) {
   const { lang } = useI18n();
   const L = TEXT[lang];
   const [roles, setRoles] = useState<Role[] | null>(null);
-  const [tab, setTab] = useState<'places' | 'categories' | 'admins'>('places');
+  const [tab, setTab] = useState<'places' | 'categories' | 'news' | 'admins'>('places');
   useEffect(() => {
     if (!supabase || !session) return;
     myRoles(supabase).then(setRoles, () => setRoles([]));
@@ -96,6 +107,7 @@ export function Admin({ session }: { session: Session | null | undefined }) {
   if (roles.length === 0) return <p className="panel">{L.notAdmin}</p>;
   const tabs = [
     ...(can(roles, 'places') ? (['places', 'categories'] as const) : []),
+    ...(can(roles, 'news') ? (['news'] as const) : []),
     ...(roles.includes('super') ? (['admins'] as const) : []),
   ];
   const current = tabs.includes(tab as never) ? tab : tabs[0];
@@ -108,12 +120,13 @@ export function Admin({ session }: { session: Session | null | undefined }) {
       <div className="admin-tabs" role="tablist">
         {tabs.map((t) => (
           <button key={t} role="tab" aria-selected={current === t} className={current === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {t === 'places' ? L.tabPlaces : t === 'categories' ? L.tabCategories : L.tabAdmins}
+            {t === 'places' ? L.tabPlaces : t === 'categories' ? L.tabCategories : t === 'news' ? L.tabNews : L.tabAdmins}
           </button>
         ))}
       </div>
       {current === 'places' && <PlacesAdmin L={L} userId={session.user.id} />}
       {current === 'categories' && <CategoriesAdmin L={L} />}
+      {current === 'news' && <NewsAdmin L={L} userId={session.user.id} />}
       {current === 'admins' && <AdminsAdmin L={L} myId={session.user.id} />}
       {tabs.length === 0 && <p className="panel muted">{L.roles[roles[0]]}</p>}
     </div>
@@ -434,6 +447,180 @@ function AdminsAdmin({ L, myId }: { L: Text; myId: string }) {
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+// ─── news ──────────────────────────────────────────────────────────────────────────────────────────
+type ArticleDraft = {
+  id: string; isNew: boolean; kind: 'news' | 'idea'; titleTh: string; titleEn: string; bodyTh: string; bodyEn: string; sourceUrl: string;
+  coord: string; lat: number | null; lng: number | null; pinned: boolean; expiresAt: string; coverPath: string | null; newCover: Blob | null; newCoverUrl: string | null;
+};
+const newArticle = (): ArticleDraft => ({
+  id: crypto.randomUUID(), isNew: true, kind: 'news', titleTh: '', titleEn: '', bodyTh: '', bodyEn: '', sourceUrl: '', coord: '', lat: null, lng: null,
+  pinned: false, expiresAt: '', coverPath: null, newCover: null, newCoverUrl: null,
+});
+/** The date part, in Thai time, of a stored expiry (stored as the end of that day). */
+const expiryDate = (iso: string | null) => (iso ? new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 10) : '');
+const articleDraftOf = (a: ExploreArticle): ArticleDraft => ({
+  id: a.id, isNew: false, kind: a.kind, titleTh: a.title_th, titleEn: a.title_en ?? '', bodyTh: a.body_th, bodyEn: a.body_en ?? '', sourceUrl: a.source_url ?? '',
+  coord: a.lat !== null && a.lng !== null ? `${a.lat}, ${a.lng}` : '', lat: a.lat, lng: a.lng, pinned: a.pinned, expiresAt: expiryDate(a.expires_at),
+  coverPath: a.cover_path, newCover: null, newCoverUrl: null,
+});
+
+function NewsAdmin({ L, userId }: { L: Text; userId: string }) {
+  const [rows, setRows] = useState<ExploreArticle[] | null>(null);
+  const [draft, setDraft] = useState<ArticleDraft | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => listAdminArticles(supabase!).then(setRows, () => setError(L.error)), [L]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function act(fn: () => Promise<void>) {
+    setError('');
+    try {
+      await fn();
+      await load();
+    } catch {
+      setError(L.error);
+    }
+  }
+  if (draft) return <ArticleForm L={L} initial={draft} userId={userId} onCancel={() => setDraft(null)} onSaved={async () => { setDraft(null); await load(); }} />;
+  const now = Date.now();
+  return (
+    <section className="panel wide">
+      <div className="admin-toolbar">
+        <button className="primary" onClick={() => setDraft(newArticle())}>{L.newArticle}</button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {!rows && <p className="muted">{L.loading}</p>}
+      <table className="admin-table">
+        <tbody>
+          {rows?.map((a) => {
+            const expired = a.expires_at !== null && Date.parse(a.expires_at) <= now;
+            return (
+              <tr key={a.id}>
+                <td>
+                  <span className={a.published && !expired ? 'tag ok' : 'tag'}>{expired ? L.expired : a.published ? L.published : L.draft}</span>
+                  {a.pinned && <span className="tag">📌 {L.pinned}</span>}
+                </td>
+                <td>
+                  <strong>{a.title_th}</strong>
+                  <div className="muted small">{[a.kind === 'idea' ? L.kindIdea : L.kindNews, a.published_at ? a.published_at.slice(0, 10) : '', a.expires_at ? `→ ${expiryDate(a.expires_at)}` : ''].filter(Boolean).join(' · ')}</div>
+                </td>
+                <td className="row-buttons">
+                  <button onClick={() => setDraft(articleDraftOf(a))}>{L.edit}</button>
+                  <button onClick={() => act(() => setArticlePublished(supabase!, a.id, !a.published))}>{a.published ? L.unpublish : L.publish}</button>
+                  <button className="link danger-text" onClick={() => window.confirm(L.confirmDeleteArticle) && act(() => deleteArticle(supabase!, a))}>{L.delete}</button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function ArticleForm({ L, initial, userId, onCancel, onSaved }: { L: Text; initial: ArticleDraft; userId: string; onCancel: () => void; onSaved: () => void }) {
+  const [d, setD] = useState(initial);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [previewLang, setPreviewLang] = useState<'th' | 'en'>('th');
+  const set = (patch: Partial<ArticleDraft>) => setD((cur) => ({ ...cur, ...patch }));
+  const existingCover = publicCoverUrl(supabase!, d.coverPath);
+  async function pickCover(file: File | undefined) {
+    if (!file) return;
+    setError('');
+    try {
+      const blob = await shrinkCover(file);
+      if (d.newCoverUrl) URL.revokeObjectURL(d.newCoverUrl);
+      set({ newCover: blob, newCoverUrl: URL.createObjectURL(blob) });
+    } catch {
+      setError(L.coverTooLarge);
+    }
+  }
+  async function save() {
+    if (d.coord.trim() && !parseCoord(d.coord)) return setError(L.artErr.location);
+    const r = validateArticle({ kind: d.kind, titleTh: d.titleTh, titleEn: d.titleEn, bodyTh: d.bodyTh, bodyEn: d.bodyEn, sourceUrl: d.sourceUrl, lat: d.lat, lng: d.lng, pinned: d.pinned, expiresAt: d.expiresAt });
+    if (!r.ok) return setError(L.artErr[r.error]);
+    setSaving(true);
+    setError('');
+    let uploaded: string | null = null;
+    try {
+      if (d.newCover) uploaded = await uploadCover(supabase!, d.id, d.newCover);
+      const coverPath = uploaded ?? d.coverPath;
+      await saveArticle(supabase!, d.id, d.isNew, { ...r.row, cover_path: coverPath }, userId);
+      // The old picture is removed only once the article points at the new one (or at none).
+      if (initial.coverPath && initial.coverPath !== coverPath) await removeCover(supabase!, initial.coverPath);
+      onSaved();
+    } catch {
+      if (uploaded) await removeCover(supabase!, uploaded);
+      setError(L.error);
+      setSaving(false);
+    }
+  }
+  const center = d.lat !== null && d.lng !== null ? { lat: d.lat, lng: d.lng } : { lat: 13.75, lng: 100.5 };
+  return (
+    <section className="panel wide admin-form">
+      <div className="two">
+        <label>{L.kindLabel}
+          <select value={d.kind} onChange={(e) => set({ kind: e.target.value as 'news' | 'idea' })}>
+            <option value="news">{L.kindNews}</option>
+            <option value="idea">{L.kindIdea}</option>
+          </select>
+        </label>
+        <label>{L.expires}<input type="date" value={d.expiresAt} onChange={(e) => set({ expiresAt: e.target.value })} /></label>
+      </div>
+      <label className="inline"><input type="checkbox" checked={d.pinned} onChange={(e) => set({ pinned: e.target.checked })} /> {L.pinned}</label>
+      <label>{L.titleTh}<input value={d.titleTh} maxLength={ARTICLE_LIMITS.title} onChange={(e) => set({ titleTh: e.target.value })} /></label>
+      <label>{L.titleEn}<input value={d.titleEn} maxLength={ARTICLE_LIMITS.title} onChange={(e) => set({ titleEn: e.target.value })} /></label>
+      <p className="muted small">{L.mdHelp}</p>
+      <label>{L.bodyTh}<textarea rows={10} value={d.bodyTh} maxLength={ARTICLE_LIMITS.body} onChange={(e) => set({ bodyTh: e.target.value })} /></label>
+      <label>{L.bodyEn}<textarea rows={6} value={d.bodyEn} maxLength={ARTICLE_LIMITS.body} onChange={(e) => set({ bodyEn: e.target.value })} /></label>
+      <div>
+        <div className="row-buttons">
+          <strong>{L.preview}</strong>
+          <button type="button" className={previewLang === 'th' ? 'primary' : ''} onClick={() => setPreviewLang('th')}>ไทย</button>
+          <button type="button" className={previewLang === 'en' ? 'primary' : ''} onClick={() => setPreviewLang('en')}>EN</button>
+        </div>
+        <div className="md-preview">
+          <h2>{previewLang === 'en' && d.titleEn ? d.titleEn : d.titleTh}</h2>
+          <Markdown source={previewLang === 'en' && d.bodyEn ? d.bodyEn : d.bodyTh} />
+        </div>
+      </div>
+      <label>{L.sourceUrl}<input value={d.sourceUrl} maxLength={ARTICLE_LIMITS.url} onChange={(e) => set({ sourceUrl: e.target.value })} placeholder="https://" /></label>
+      <label>{L.cover}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => pickCover(e.target.files?.[0])} /></label>
+      {(d.newCoverUrl || existingCover) && (
+        <div>
+          <img className="cover-preview" src={d.newCoverUrl ?? existingCover!} alt="" />
+          <button type="button" onClick={() => set({ newCover: null, newCoverUrl: null, coverPath: null })}>{L.removeCover}</button>
+        </div>
+      )}
+      {d.kind === 'idea' && (
+        <>
+          <label>{L.ideaLocation}
+            <div className="row-buttons">
+              <input value={d.coord} onChange={(e) => { const c = parseCoord(e.target.value); set({ coord: e.target.value, lat: c?.lat ?? null, lng: c?.lng ?? null }); }} placeholder="13.7563, 100.5018" />
+              <button type="button" onClick={() => set({ coord: '', lat: null, lng: null })}>{L.clearLocation}</button>
+            </div>
+          </label>
+          {API_KEY && (
+            <div className="admin-map">
+              <APIProvider apiKey={API_KEY}>
+                <Map defaultCenter={center} defaultZoom={d.lat !== null ? 13 : 6} gestureHandling="greedy" onClick={(e: MapMouseEvent) => { const ll = e.detail.latLng; if (ll) set({ lat: Number(ll.lat.toFixed(6)), lng: Number(ll.lng.toFixed(6)), coord: `${ll.lat.toFixed(6)}, ${ll.lng.toFixed(6)}` }); }}>
+                  {d.lat !== null && d.lng !== null && <Marker position={{ lat: d.lat, lng: d.lng }} />}
+                </Map>
+              </APIProvider>
+            </div>
+          )}
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+      <div className="row-buttons">
+        <button className="primary" onClick={save} disabled={saving}>{L.save}</button>
+        <button onClick={onCancel}>{L.cancel}</button>
+      </div>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ExploreCategory, ExplorePlace } from '../../../src/lib/explore.ts';
+import { COVER_BUCKET, COVER_MAX_BYTES, COVER_MAX_SIDE, coverPathFor, type ExploreArticle, type ExploreCategory, type ExplorePlace } from '../../../src/lib/explore.ts';
 
 export const ROLES = ['super', 'places', 'news', 'market', 'members'] as const;
 export type Role = (typeof ROLES)[number];
@@ -67,4 +67,52 @@ export async function setPublished(c: SupabaseClient, id: string, published: boo
 export async function deletePlace(c: SupabaseClient, id: string) {
   const { error } = await c.from('explore_places').delete().eq('id', id);
   if (error) throw error;
+}
+
+// ─── news ──────────────────────────────────────────────────────────────────────────────────────────
+
+export async function listAdminArticles(c: SupabaseClient): Promise<ExploreArticle[]> {
+  const { data, error } = await c.from('explore_articles').select('*').order('pinned', { ascending: false }).order('updated_at', { ascending: false }).limit(500);
+  if (error) throw error;
+  return (data ?? []) as ExploreArticle[];
+}
+export async function saveArticle(c: SupabaseClient, id: string, isNew: boolean, row: Record<string, unknown>, userId: string) {
+  const { error } = isNew ? await c.from('explore_articles').insert({ ...row, id, created_by: userId }) : await c.from('explore_articles').update(row).eq('id', id);
+  if (error) throw error;
+}
+export async function setArticlePublished(c: SupabaseClient, id: string, published: boolean) {
+  const { error } = await c.from('explore_articles').update({ published }).eq('id', id);
+  if (error) throw error;
+}
+export async function deleteArticle(c: SupabaseClient, a: ExploreArticle) {
+  const { error } = await c.from('explore_articles').delete().eq('id', a.id);
+  if (error) throw error;
+  if (a.cover_path) await c.storage.from(COVER_BUCKET).remove([a.cover_path]);
+}
+export const publicCoverUrl = (c: SupabaseClient, path: string | null) => (path ? c.storage.from(COVER_BUCKET).getPublicUrl(path).data.publicUrl : null);
+
+/** Shrinks a picture to at most 1600 px on the long side as JPEG, lowering quality until it is under 2 MB. */
+export async function shrinkCover(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, COVER_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  for (const quality of [0.82, 0.7, 0.55, 0.4]) {
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', quality));
+    if (blob && blob.size <= COVER_MAX_BYTES) return blob;
+  }
+  throw new Error('too_large');
+}
+
+/** Uploads a new cover under a new name and returns its path; the old file is removed after the article is saved. */
+export async function uploadCover(c: SupabaseClient, articleId: string, blob: Blob): Promise<string> {
+  const path = coverPathFor(articleId, Date.now());
+  const { error } = await c.storage.from(COVER_BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+  if (error) throw error;
+  return path;
+}
+export async function removeCover(c: SupabaseClient, path: string) {
+  await c.storage.from(COVER_BUCKET).remove([path]);
 }
