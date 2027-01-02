@@ -221,7 +221,7 @@ export const en = {
   'plan.entryPlan': 'Plan the route',
   'plan.empty.owner': 'No stops yet. Add the start, the meeting point, places to visit, rest and fuel stops, and the destination.',
   'plan.empty.member': 'The owner has not planned this trip yet.',
-  'plan.add': '＋ Add a stop',
+  'plan.add': 'Add a stop',
   'plan.summary': '{n} stops · {done} reached · about {distance} in a straight line',
   'plan.next': 'Next: {title}',
   'plan.allDone': 'All stops reached',

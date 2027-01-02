@@ -223,7 +223,7 @@ export const th: Record<StringKey, string> = {
   'plan.entryPlan': 'วางแผนเส้นทาง',
   'plan.empty.owner': 'ยังไม่มีจุดในแผน เพิ่มจุดเริ่มต้น จุดนัดพบ ที่เที่ยว จุดพัก จุดเติมน้ำมัน และจุดหมายปลายทางได้เลย',
   'plan.empty.member': 'เจ้าของทริปยังไม่ได้วางแผนทริปนี้',
-  'plan.add': '＋ เพิ่มจุด',
+  'plan.add': 'เพิ่มจุด',
   'plan.summary': '{n} จุด · ถึงแล้ว {done} · ระยะทางเส้นตรงประมาณ {distance}',
   'plan.next': 'จุดถัดไป: {title}',
   'plan.allDone': 'ถึงครบทุกจุดแล้ว',
