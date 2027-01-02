@@ -199,6 +199,9 @@ const Ctx = createContext<Value | null>(null);
 const STORAGE_KEY = 'wegang.lang';
 
 function initialLang(): Lang {
+  // The app opens legal pages with ?lang=th|en so they match the language chosen in the app.
+  const fromLink = new URLSearchParams(window.location.search).get('lang');
+  if (fromLink === 'th' || fromLink === 'en') return fromLink;
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved === 'th' || saved === 'en') return saved;
   return navigator.language.toLowerCase().startsWith('th') ? 'th' : 'en';

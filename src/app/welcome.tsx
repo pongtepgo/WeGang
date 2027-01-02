@@ -3,7 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { useRef, useState } from 'react';
-import { FlatList, Image, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/AuthProvider';
 import { Icon } from '@/components/Icon';
@@ -27,7 +27,7 @@ export default function WelcomeScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const auth = useAuth();
-  const { t } = useI18n();
+  const { t, lang, setPreference } = useI18n();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [index, setIndex] = useState(0);
@@ -56,7 +56,7 @@ export default function WelcomeScreen() {
     setIndex(Math.round(e.nativeEvent.contentOffset.x / width));
   }
   function open(page: 'terms' | 'privacy') {
-    const url = legalUrl(page);
+    const url = legalUrl(page, lang);
     if (url) WebBrowser.openBrowserAsync(url);
   }
 
@@ -64,8 +64,23 @@ export default function WelcomeScreen() {
   const consent = t('welcome.consent', { terms: TERMS_MARK, privacy: PRIVACY_MARK }).split(new RegExp(`(${TERMS_MARK}|${PRIVACY_MARK})`));
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
+    <View style={[styles.container, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
       <StatusBar style="light" />
+      <View style={styles.topRow}>
+        <View style={styles.langSwitch}>
+          {(['th', 'en'] as const).map((code) => (
+            <Pressable
+              key={code}
+              onPress={() => setPreference(code)}
+              style={[styles.langOption, lang === code && styles.langOptionOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: lang === code }}
+            >
+              <Text style={[styles.langLabel, lang === code && styles.langLabelOn]}>{code === 'th' ? 'ไทย' : 'EN'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
       <View style={styles.logoWrap}>
         <View style={styles.logoCard}>
           <Image source={require('../../assets/images/logo.png')} style={styles.logo} resizeMode="contain" accessibilityLabel="WeGang" />
@@ -81,7 +96,7 @@ export default function WelcomeScreen() {
         onMomentumScrollEnd={onScrollEnd}
         style={styles.pager}
         renderItem={({ item }) => (
-          <View style={[styles.slide, { width }]}>
+          <ScrollView style={{ width }} contentContainerStyle={styles.slide} showsVerticalScrollIndicator={false}>
             {item.key === 'intro' ? (
               <>
                 <Text style={styles.title}>{t('welcome.title')}</Text>
@@ -103,7 +118,7 @@ export default function WelcomeScreen() {
                 <Text style={styles.body}>{t(`welcome.${item.key}.body` as 'welcome.f1.body')}</Text>
               </>
             )}
-          </View>
+          </ScrollView>
         )}
       />
       <View style={styles.dots}>
@@ -137,12 +152,18 @@ export default function WelcomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.primary },
+  topRow: { alignItems: 'flex-end', paddingHorizontal: 20 },
+  langSwitch: { flexDirection: 'row', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', overflow: 'hidden' },
+  langOption: { paddingHorizontal: 14, paddingVertical: 5 },
+  langOptionOn: { backgroundColor: colors.accent },
+  langLabel: { fontSize: 13, color: '#fff' },
+  langLabelOn: { color: colors.onAccent, fontWeight: '600' },
   logoWrap: { alignItems: 'center' },
   // The logo has its own white background, so it sits on a white rounded card over the navy screen.
-  logoCard: { width: 112, height: 112, borderRadius: radius.xl, backgroundColor: '#fff', overflow: 'hidden' },
-  logo: { width: 112, height: 112 },
+  logoCard: { width: 96, height: 96, borderRadius: radius.xl, backgroundColor: '#fff', overflow: 'hidden' },
+  logo: { width: 96, height: 96 },
   pager: { flex: 1, marginTop: 16 },
-  slide: { paddingHorizontal: 28, paddingTop: 8, gap: 12 },
+  slide: { paddingHorizontal: 28, paddingTop: 8, paddingBottom: 16, gap: 12 },
   title: { fontSize: 26, lineHeight: 36, fontWeight: '700', color: '#fff', marginBottom: 4 },
   body: { fontSize: 15, lineHeight: 25, color: '#e6ebf2' },
   highlight: { color: colors.accent, fontWeight: '700' },

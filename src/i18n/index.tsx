@@ -32,10 +32,11 @@ export function useLang(): Lang {
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
-  const [preference, setPreferenceState] = useState<LangPreference>('system');
+  const [preference, setPreferenceState] = useState<LangPreference>('th');
 
   useEffect(() => {
     getKv(db, KV_KEY).then((v) => {
+      // Nothing saved yet (first launch): Thai. 'system' stays available in Settings for people who choose it.
       if (v === 'th' || v === 'en' || v === 'system') setPreferenceState(v);
     });
   }, [db]);

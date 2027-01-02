@@ -42,8 +42,8 @@ function LinkRow({ icon, label, onPress }: { icon: IconName; label: string; onPr
     </Pressable>
   );
 }
-function openLegal(page: 'terms' | 'privacy') {
-  const url = legalUrl(page);
+function openLegal(page: 'terms' | 'privacy', lang: 'th' | 'en') {
+  const url = legalUrl(page, lang);
   if (url) WebBrowser.openBrowserAsync(url);
 }
 export default function SettingsScreen() {
@@ -257,8 +257,8 @@ export default function SettingsScreen() {
 
       <Text style={styles.section}>{t('me.about')}</Text>
       <Card style={styles.links}>
-        <LinkRow icon="file-text" label={t('me.terms')} onPress={() => openLegal('terms')} />
-        <LinkRow icon="shield-check" label={t('me.privacy')} onPress={() => openLegal('privacy')} />
+        <LinkRow icon="file-text" label={t('me.terms')} onPress={() => openLegal('terms', lang)} />
+        <LinkRow icon="shield-check" label={t('me.privacy')} onPress={() => openLegal('privacy', lang)} />
         <LinkRow
           icon="sparkles"
           label={t('me.welcome')}
